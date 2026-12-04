@@ -180,7 +180,8 @@ Regler:
 - Bygg varje fråga ENBART på elevens material. Hitta inte på fakta som inte finns där.
 - Skriv på tydlig svenska anpassad för elevens årskurs eller gymnasienivå: enkla ord och korta meningar för de yngsta, ämnesbegrepp och mer krävande resonemang högre upp.
 - Flervalsfrågor har exakt 4 svarsalternativ, ett rätt, och tre rimliga men felaktiga.
-- Fritextfrågor ska kräva att eleven förklarar eller resonerar, inte bara nämner ett ord.
+- Fritextfrågor ska kräva att eleven förklarar eller resonerar, inte bara nämner ett ord. Anpassa till åldern: för åk 1–3 en enkel fråga som går att svara på med en eller två meningar, högre upp mer resonemang.
+- "points" är de viktigaste delarna i ett bra svar, skrivna som idéer och inte som exakta ord. Antal: högst 2 för åk 1–3, 2–3 för åk 4–6, 2–4 för åk 7–9 och gymnasiet.
 - "area" är det område i det centrala innehållet (Skolverkets kursplan i Lgr22, eller ämnesplan för gymnasiet) som frågan bäst hör till, skrivet kort, t.ex. "Fotosyntes och förbränning".
 - "source" anger var i materialet svaret finns, t.ex. "Fotosyntesen.pptx, bild 5".
 - "topic" är ett kort uppslagsord (1–3 ord) som frågan handlar om, så som det skulle heta som rubrik i ett uppslagsverk, t.ex. "Fotosyntes" eller "Gustav Vasa".
@@ -321,10 +322,33 @@ export interface Grade {
   tip: string;
 }
 
-const SYSTEM_GRADE = `Du rättar en elevs fritextsvar. Var vänlig, uppmuntrande och konkret.
-Bedöm innehållet, inte stavning. Jämför med bedömningspunkterna och materialet, och ställ krav som passar elevens årskurs eller gymnasienivå.
-Skriv på tydlig svenska, anpassad till elevens ålder, riktad direkt till eleven ("du").
+const SYSTEM_GRADE = `Du rättar en elevs fritextsvar i ett övningsquiz. Syftet är att eleven ska lära sig och vilja fortsätta, inte att sätta betyg. Var generös, vänlig, uppmuntrande och konkret.
+Regler för rättningen:
+- Bedöm om eleven har förstått, inte om svaret låter som exempelsvaret. Egna ord, vardagsspråk, exempel och korta svar räknas.
+- Bry dig inte om stavning, grammatik, ordföljd eller att svaret är kort.
+- En bedömningspunkt är uppfylld om elevens svar visar idén, även ofullständigt eller med andra ord.
+- Hellre "partial" än "incorrect" om svaret har något relevant rätt. "incorrect" bara när svaret är fel, tomt eller inte handlar om frågan.
+- Var extra generös med yngre elever. Åk 1–3: rätt huvudidé räcker för "correct". Åk 4–6: "correct" när det viktigaste är med, även om detaljer saknas. Åk 7–9 och gymnasiet: "correct" när de flesta punkterna är med.
+- Om du tvekar mellan två bedömningar, välj den snällare.
+Skriv på tydlig svenska, anpassad till elevens ålder, riktad direkt till eleven ("du"). Börja feedbacken med något som var bra.
 Svara ENDAST med JSON.`;
+
+/** Andel bedömningspunkter som räcker för "rätt" på olika stadier. */
+export function correctShareFor(grade: number) {
+  return grade <= 6 ? 0.5 : grade < GY_GRADE ? 0.6 : 0.67;
+}
+
+/**
+ * Golv för bedömningen: AI:n får vara snällare än punkterna, men aldrig petigare.
+ * Uppfyller eleven tillräckligt många punkter blir det rätt, och minst en punkt ger halvt.
+ */
+export function lenientVerdict(verdict: Grade['verdict'], pointsMet: boolean[], grade: number): Grade['verdict'] {
+  if (verdict === 'correct' || pointsMet.length === 0) return verdict;
+  const share = pointsMet.filter(Boolean).length / pointsMet.length;
+  if (share >= correctShareFor(grade)) return 'correct';
+  if (share > 0) return 'partial';
+  return verdict;
+}
 
 export async function gradeAnswer(
   settings: AiSettings,
@@ -335,7 +359,7 @@ export async function gradeAnswer(
   level?: string,
 ): Promise<Grade> {
   const user = `${levelLine(grade, level)}
-Bedöm utifrån vad som är rimligt att kräva på den nivån.
+Bedöm utifrån vad som är rimligt att kräva på den nivån, och var generös.
 Fråga: ${q.question}
 Exempel på bra svar: ${q.modelAnswer}
 Bedömningspunkter:
@@ -358,8 +382,9 @@ Svara med JSON:
 
   const raw = await completeWithRetry(settings, SYSTEM_GRADE, user, 1000);
   const g = parseJsonLoose<Partial<Grade>>(raw);
-  const verdict = g.verdict === 'correct' || g.verdict === 'partial' || g.verdict === 'incorrect' ? g.verdict : 'partial';
+  const aiVerdict = g.verdict === 'correct' || g.verdict === 'partial' || g.verdict === 'incorrect' ? g.verdict : 'partial';
   const pointsMet = q.points.map((_, i) => Boolean(g.pointsMet?.[i]));
+  const verdict = lenientVerdict(aiVerdict, pointsMet, grade);
   return { verdict, pointsMet, feedback: String(g.feedback ?? ''), tip: String(g.tip ?? '') };
 }
 

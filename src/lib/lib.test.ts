@@ -236,3 +236,20 @@ describe('nedräkning', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('snällare rättning av fritext', () => {
+  it('ger rätt när tillräckligt många punkter är uppfyllda, med lägre krav för yngre', async () => {
+    const { lenientVerdict } = await import('./quiz');
+    expect(lenientVerdict('partial', [true, false], 3)).toBe('correct');
+    expect(lenientVerdict('partial', [true, false], 8)).toBe('partial');
+    expect(lenientVerdict('partial', [true, true, false], 8)).toBe('correct');
+    expect(lenientVerdict('partial', [true, false, false, false], 10)).toBe('partial');
+  });
+  it('ger minst halvt om någon punkt är med, men sänker aldrig AI:ns bedömning', async () => {
+    const { lenientVerdict } = await import('./quiz');
+    expect(lenientVerdict('incorrect', [false, true, false], 9)).toBe('partial');
+    expect(lenientVerdict('incorrect', [false, false], 2)).toBe('incorrect');
+    expect(lenientVerdict('correct', [false, false], 9)).toBe('correct');
+    expect(lenientVerdict('incorrect', [], 5)).toBe('incorrect');
+  });
+});
