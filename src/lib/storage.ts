@@ -17,6 +17,8 @@ export interface QuizResult {
   quiz: Quiz;
   answers: AnswerRecord[];
   finishedAt: number;
+  /** Frågor som eleven rapporterade som felaktiga. De är borttagna ur quiz och answers och räknas inte. */
+  reported?: string[];
 }
 
 const SETTINGS_KEY = 'plugghjalpen.settings.v1';

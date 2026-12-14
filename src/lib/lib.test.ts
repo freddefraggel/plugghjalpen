@@ -134,8 +134,29 @@ describe('generateQuiz med för stort material', () => {
     const q = await generateQuiz({ provider: 'groq', model: 'openai/gpt-oss-120b', keys: { groq: 'k' } }, [src], { subject: '', grade: 8, mix: 'mc', count: 10 });
     vi.unstubAllGlobals();
     expect(q.questions).toHaveLength(1);
-    expect(sizes).toHaveLength(2);
+    // Två försök att skapa quizet, sedan ett litet anrop som dubbelkollar facit.
+    expect(sizes).toHaveLength(3);
     expect(sizes[1]).toBeLessThan(sizes[0] * 0.8);
+    expect(sizes[2]).toBeLessThan(2000);
+  });
+});
+
+describe('generateQuiz dubbelkollar facit', () => {
+  it('rättar facit och språk efter granskningen, och behåller quizet om granskningen misslyckas', async () => {
+    const quiz = { title: 'T', subject: 'Svenska', questions: [{ type: 'mc', question: 'Vilken genus har "bok"?', options: ['utrum', 'neutrum'], correct: 1, explanation: 'Det heter det bok.' }] };
+    const run = async (second: Response) => {
+      const replies = [new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(quiz) } }] }), { status: 200 }), second];
+      vi.stubGlobal('fetch', vi.fn(async () => replies.shift()!));
+      const q = await generateQuiz({ provider: 'groq', model: 'openai/gpt-oss-120b', keys: { groq: 'k' } }, [textSource('Genus', 'En bok.')], { subject: 'Svenska', grade: 5, mix: 'mc', count: 1 });
+      vi.unstubAllGlobals();
+      return q.questions[0] as McQuestion;
+    };
+    const checks = { checks: [{ i: 0, status: 'fix', question: 'Vilket genus har "bok"?', correct: 0, explanation: 'Det heter en bok, så det är utrum.' }] };
+    const fixed = await run(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(checks) } }] }), { status: 200 }));
+    expect(fixed.question).toBe('Vilket genus har "bok"?');
+    expect(fixed.options[fixed.correct]).toBe('utrum');
+    const kept = await run(new Response(JSON.stringify({ error: { message: 'boom' } }), { status: 500 }));
+    expect(kept.options[kept.correct]).toBe('neutrum');
   });
 });
 

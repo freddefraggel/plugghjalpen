@@ -87,6 +87,11 @@ export default function ResultView({ result, settings, reward, onRetry, onNew }:
           <span className="muted" style={{ fontSize: 15 }}>
             {[mc.length && `Flerval ${fmt(sum(mc))} av ${mc.length}`, free.length && `Fritext ${fmt(sum(free))} av ${free.length}`].filter(Boolean).join(' · ')}
           </span>
+          {result.reported?.length ? (
+            <span className="small muted">
+              {result.reported.length === 1 ? 'En fråga' : `${result.reported.length} frågor`} som du sa var fel räknas inte.
+            </span>
+          ) : null}
           {reward && (
             <div className="reward" aria-label="Belöning">
               <span className="reward-pill">⭐ +{reward.stars} stjärnor</span>

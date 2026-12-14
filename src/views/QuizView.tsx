@@ -1,7 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { AiSettings } from '../lib/ai';
 import type { Source } from '../lib/extract';
-import { buildMaterial, gradeAnswer, hintFor, levelLabel, scoreOf, type FreeQuestion, type Grade, type McQuestion, type Question, type Quiz } from '../lib/quiz';
+import { buildMaterial, gradeAnswer, hintFor, levelLabel, scoreOf, withoutReported, type FreeQuestion, type Grade, type McQuestion, type Question, type Quiz } from '../lib/quiz';
 import type { AnswerRecord, QuizResult } from '../lib/storage';
 import { BackIcon, CheckIcon } from '../icons';
 
@@ -13,8 +13,8 @@ interface Props {
   calm?: boolean;
   onExit: () => void;
   onDone: (r: QuizResult) => void;
-  /** Börja om samma quiz, i lugnt läge eller med poäng. */
-  onRestart: (calm: boolean) => void;
+  /** Börja om samma quiz, i lugnt läge eller med poäng. Frågor som eleven rapporterat som fel är borttagna. */
+  onRestart: (calm: boolean, quiz: Quiz) => void;
 }
 
 const LETTERS = 'ABCDEFGH';
@@ -53,6 +53,9 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
   // Frågor där eleven bett om ledtråd, och frågor där eleven tryckt "Jag vet inte".
   const [hints, setHints] = useState<number[]>([]);
   const [gaveUp, setGaveUp] = useState<number[]>([]);
+  // Frågor som eleven rapporterat som felaktiga. De räknas inte och tas bort när quizet är klart.
+  const [reported, setReported] = useState<number[]>([]);
+  const [confirmReport, setConfirmReport] = useState(false);
 
   // Sluta läsa upp när eleven byter fråga eller lämnar quizet.
   useEffect(() => () => { if (canSpeak) window.speechSynthesis.cancel(); }, [index]);
@@ -65,6 +68,7 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
   const isLast = index === total - 1;
   const hintShown = hints.includes(index);
   const skipped = gaveUp.includes(index);
+  const isReported = reported.includes(index);
 
   const setAt = <T,>(set: Dispatch<SetStateAction<(T | undefined)[]>>, i: number, v: T | undefined) =>
     set((prev) => {
@@ -82,19 +86,40 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
     setDraft(typeof given === 'string' ? given : '');
     setSelected(null);
     setError('');
+    setConfirmReport(false);
   }
 
   function next() {
     if (isLast) {
+      const all = quiz.questions.map((_, i) => answers[i] ?? { given: '', score: 0 });
+      const kept = withoutReported(quiz, all, reported);
+      // Har eleven rapporterat alla frågor finns inget kvar att visa resultat för.
+      if (kept.quiz.questions.length === 0) {
+        onExit();
+        return;
+      }
       if (calm) {
         setFinished(true);
         return;
       }
-      const final = quiz.questions.map((_, i) => answers[i] ?? { given: '', score: 0 });
-      onDone({ quiz, answers: final, finishedAt: Date.now() });
+      onDone({ quiz: kept.quiz, answers: kept.answers, finishedAt: Date.now(), ...(kept.removed.length ? { reported: kept.removed } : {}) });
       return;
     }
     go(index + 1);
+  }
+
+  /** "Fel i frågan": frågan räknas inte. Är den obesvarad markeras den som klar så att eleven kan gå vidare. */
+  function report() {
+    setConfirmReport(false);
+    setSelected(null);
+    setReported((r) => (r.includes(index) ? r : [...r, index]));
+    if (!answers[index]) record({ given: '', score: 0 });
+  }
+
+  function undoReport() {
+    setReported((r) => r.filter((i) => i !== index));
+    // Var frågan obesvarad när den rapporterades, öppna den igen.
+    if (answers[index]?.given === '' && !skipped && !grade) setAt<AnswerRecord>(setAnswers, index, undefined);
   }
 
   /** "Jag vet inte": visa svaret lugnt, utan poäng, och gå vidare när eleven vill. */
@@ -141,8 +166,8 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
     return (
       <PracticeDone
         quiz={quiz}
-        onAgain={() => onRestart(true)}
-        onScored={() => onRestart(false)}
+        onAgain={() => onRestart(true, withoutReported(quiz, [], reported).quiz)}
+        onScored={() => onRestart(false, withoutReported(quiz, [], reported).quiz)}
         onExit={onExit}
       />
     );
@@ -203,14 +228,14 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
                 const chosen = answer?.given === i;
                 const triedWrong = wrongTries.includes(i);
                 // Felgissningar markeras mjukt, utan rött och kryss.
-                const state = answer
+                const state = answer && !(isReported && answer.given === '')
                   ? i === q.correct ? 'correct' : chosen ? 'chosen' : triedWrong ? 'tried' : ''
                   : triedWrong ? 'tried' : selected === i ? 'selected' : '';
                 return (
                   <button
                     key={i}
                     className={`option ${state}`}
-                    disabled={Boolean(answer) || triedWrong}
+                    disabled={Boolean(answer) || triedWrong || isReported}
                     aria-pressed={answer ? undefined : selected === i}
                     onClick={() => setSelected(i)}
                   >
@@ -228,7 +253,7 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
                 <p><strong style={{ fontWeight: 600 }}>Ledtråd:</strong> {hintFor(q)}</p>
               </div>
             )}
-            {answer && <McFeedback q={q} answer={answer} skipped={skipped} afterTries={wrongTries.length > 0} />}
+            {answer && !(isReported && answer.given === '') && <McFeedback q={q} answer={answer} skipped={skipped} afterTries={wrongTries.length > 0} />}
           </>
         ) : (
           <>
@@ -240,7 +265,7 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
                 rows={4}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                disabled={grading || Boolean(grade) || skipped}
+                disabled={grading || Boolean(grade) || skipped || isReported}
               />
             </div>
             {hintShown && !grade && !skipped && (
@@ -259,6 +284,16 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
           </>
         )}
 
+        <ReportBox
+          reported={isReported}
+          confirming={confirmReport}
+          disabled={grading}
+          onAsk={() => setConfirmReport(true)}
+          onCancel={() => setConfirmReport(false)}
+          onReport={report}
+          onUndo={undoReport}
+        />
+
         <div className="actions">
           {index > 0 ? (
             <button className="btn secondary" disabled={grading} onClick={() => go(index - 1)}><BackIcon /> Föregående</button>
@@ -274,7 +309,7 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
                 {grading ? <><span className="spinner" /> Rättar…</> : 'Rätta mitt svar'}
               </button>
             )}
-            {q.type === 'free' && grade && grade.verdict !== 'correct' && (
+            {q.type === 'free' && grade && grade.verdict !== 'correct' && !isReported && (
               <button className="btn secondary" onClick={() => { setGrade(null); setAt<AnswerRecord>(setAnswers, index, undefined); }}>
                 {calm ? 'Skriv om svaret' : 'Försök igen'}
               </button>
@@ -285,6 +320,39 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
       </main>
     </>
   );
+}
+
+/** Knapp där eleven kan säga till att något är fel i frågan, t.ex. fel facit. Frågan räknas då inte. */
+function ReportBox({ reported, confirming, disabled, onAsk, onCancel, onReport, onUndo }: {
+  reported: boolean;
+  confirming: boolean;
+  disabled: boolean;
+  onAsk: () => void;
+  onCancel: () => void;
+  onReport: () => void;
+  onUndo: () => void;
+}) {
+  if (reported) {
+    return (
+      <div className="feedback gentle" role="status">
+        <span className="title try">Tack för att du sa till!</span>
+        <p>Den här frågan räknas inte i dina poäng och kommer inte tillbaka om du kör quizet igen. AI:n kan göra fel ibland, och det var bra att du märkte det.</p>
+        <button className="text-btn" onClick={onUndo}>Ångra, frågan var rätt</button>
+      </div>
+    );
+  }
+  if (confirming) {
+    return (
+      <div className="feedback gentle" role="dialog" aria-label="Fel i frågan">
+        <p>Tycker du att något är fel i frågan, till exempel att facit är fel? Då räknas frågan inte.</p>
+        <div className="inline">
+          <button className="btn secondary small" onClick={onReport}>Ja, räkna inte frågan</button>
+          <button className="btn secondary small" onClick={onCancel}>Nej, tillbaka</button>
+        </div>
+      </div>
+    );
+  }
+  return <button className="text-btn small" disabled={disabled} onClick={onAsk}>Fel i frågan?</button>;
 }
 
 /** Prickar som visar hur många frågor det är och hur långt eleven kommit. */
