@@ -13,7 +13,7 @@ import SettingsView from './views/SettingsView';
 
 type View =
   | { name: 'start' }
-  | { name: 'quiz'; quiz: Quiz; sources: Source[] }
+  | { name: 'quiz'; quiz: Quiz; sources: Source[]; practice: boolean; run: number }
   | { name: 'result'; result: QuizResult; sources?: Source[]; reward?: QuizReward }
   | { name: 'history' }
   | { name: 'settings' };
@@ -31,10 +31,13 @@ export default function App() {
   if (view.name === 'quiz') {
     return (
       <QuizView
+        key={view.run}
         quiz={view.quiz}
+        practice={view.practice}
         sources={view.sources}
         settings={settings}
         onExit={() => setView({ name: 'start' })}
+        onRestart={(practice) => setView({ ...view, practice, run: view.run + 1 })}
         onDone={(result) => {
           const reward = saveResult(result);
           setView({ name: 'result', result, sources: view.sources, reward });
@@ -67,7 +70,7 @@ export default function App() {
           settings={settings}
           sources={sources}
           setSources={setSources}
-          onQuiz={(quiz) => setView({ name: 'quiz', quiz, sources })}
+          onQuiz={(quiz, practice) => setView({ name: 'quiz', quiz, sources, practice, run: Date.now() })}
           goSettings={() => setView({ name: 'settings' })}
         />
       )}
@@ -76,7 +79,7 @@ export default function App() {
           result={view.result}
           settings={settings}
           reward={view.reward}
-          onRetry={(quiz) => setView({ name: 'quiz', quiz, sources: view.sources ?? [] })}
+          onRetry={(quiz, practice) => setView({ name: 'quiz', quiz, sources: view.sources ?? [], practice, run: Date.now() })}
           onNew={() => setView({ name: 'start' })}
         />
       )}
