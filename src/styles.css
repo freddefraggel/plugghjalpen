@@ -257,3 +257,7 @@ textarea.input { border-width: 2px; border-radius: 16px; padding: 16px; font-siz
 html.calm body { zoom: 1.12; }
 html.calm *:not(.spinner), html.calm *::before, html.calm *::after { animation: none !important; transition: none !important; }
 html.calm .confetti { display: none; }
+
+/* Flerval: markerat men inte rättat än */
+.option.selected { border-color: var(--accent); background: var(--accent-soft); }
+.option.selected .letter { background: var(--accent); color: #fff; }

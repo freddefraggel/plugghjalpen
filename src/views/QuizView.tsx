@@ -41,6 +41,8 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<(AnswerRecord | undefined)[]>([]);
   const [draft, setDraft] = useState('');
+  // Flerval: markerat alternativ som inte är rättat än. Klick markerar bara, "Svara" rättar, så ett felklick går att ändra.
+  const [selected, setSelected] = useState<number | null>(null);
   const [grading, setGrading] = useState(false);
   const [error, setError] = useState('');
   // Rättningen av fritextsvar sparas per fråga, så att den syns igen när man backar.
@@ -78,6 +80,7 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
     setIndex(i);
     const given = answers[i]?.given;
     setDraft(typeof given === 'string' ? given : '');
+    setSelected(null);
     setError('');
   }
 
@@ -101,6 +104,7 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
   }
 
   function chooseMc(i: number, correct: number) {
+    setSelected(null);
     if (i === correct) {
       // I lugnt läge räknas inga poäng, så rätt till slut är bara "rätt".
       record({ given: i, score: calm ? (wrongTries.length ? 0 : 1) : 1 });
@@ -201,13 +205,14 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
                 // Felgissningar markeras mjukt, utan rött och kryss.
                 const state = answer
                   ? i === q.correct ? 'correct' : chosen ? 'chosen' : triedWrong ? 'tried' : ''
-                  : triedWrong ? 'tried' : '';
+                  : triedWrong ? 'tried' : selected === i ? 'selected' : '';
                 return (
                   <button
                     key={i}
                     className={`option ${state}`}
                     disabled={Boolean(answer) || triedWrong}
-                    onClick={() => chooseMc(i, q.correct)}
+                    aria-pressed={answer ? undefined : selected === i}
+                    onClick={() => setSelected(i)}
                   >
                     <span className="letter">{LETTERS[i]}</span>
                     <span className="label-text">{opt}</span>
@@ -261,6 +266,9 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
           <div className="inline">
             {!answer && !hintShown && !grading && <button className="btn secondary" onClick={showHint}>Ledtråd</button>}
             {!answer && !grading && <button className="btn secondary" onClick={dontKnow}>Jag vet inte</button>}
+            {q.type === 'mc' && !answer && (
+              <button className="btn big" disabled={selected === null} onClick={() => selected !== null && chooseMc(selected, q.correct)}>Svara</button>
+            )}
             {q.type === 'free' && !answer && (
               <button className="btn big" disabled={!draft.trim() || grading} onClick={() => submitFree(q)}>
                 {grading ? <><span className="spinner" /> Rättar…</> : 'Rätta mitt svar'}
