@@ -236,3 +236,25 @@ textarea.input { border-width: 2px; border-radius: 16px; padding: 16px; font-siz
 .feedback .title.try { color: var(--accent-ink); }
 .badge.try { background: var(--accent-soft); color: var(--accent-ink); }
 .dot { display: inline-block; width: 10px; height: 10px; margin: 0 5px; border-radius: 50%; border: 2px solid currentColor; }
+
+/* Poängläget: eget felval markeras neutralt, utan rött och kryss */
+.option.chosen { border-color: var(--accent-dash); background: var(--accent-tint); }
+.option.chosen .mark { color: var(--muted); font-weight: 500; }
+
+/* Prickar för hur långt man kommit, en per fråga */
+.dots { list-style: none; margin: 0; padding: 14px 24px 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.dots li { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); }
+.dots li.done { background: var(--accent); border-color: var(--accent); }
+.dots li.current { outline: 3px solid var(--accent-dash); outline-offset: 2px; }
+
+.intro-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 17px; }
+.switch-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.switch-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
+.knows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.knows li { display: flex; gap: 10px; align-items: flex-start; }
+.knows svg { flex-shrink: 0; margin-top: 3px; color: var(--ok); }
+
+/* Lugnt läge: större text och ingen rörelse (spinnern får snurra så att det syns att något händer) */
+html.calm body { zoom: 1.12; }
+html.calm *:not(.spinner), html.calm *::before, html.calm *::after { animation: none !important; transition: none !important; }
+html.calm .confetti { display: none; }

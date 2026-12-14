@@ -45,6 +45,8 @@ export interface McQuestion {
   area: string;
   /** Kort uppslagsord för "Läs mer", t.ex. "Fotosyntes". Saknas i äldre quiz. */
   topic?: string;
+  /** Ledtråd som hjälper eleven på traven utan att avslöja svaret. Saknas i äldre quiz. */
+  hint?: string;
 }
 
 export interface FreeQuestion {
@@ -55,9 +57,23 @@ export interface FreeQuestion {
   source: string;
   area: string;
   topic?: string;
+  hint?: string;
 }
 
 export type Question = McQuestion | FreeQuestion;
+
+/** Ungefärlig tid för quizet i minuter, så att eleven vet vad som väntar. */
+export function estimateMinutes(questions: Question[]) {
+  const secs = questions.reduce((s, q) => s + (q.type === 'mc' ? 25 : 90), 0);
+  return Math.max(1, Math.round(secs / 60));
+}
+
+/** Ledtråden för en fråga: AI:ns egen ledtråd, annars var i materialet svaret finns. */
+export function hintFor(q: Question) {
+  if (q.hint) return q.hint;
+  if (q.source) return `Titta i ditt material: ${q.source}.`;
+  return 'Läs frågan en gång till, långsamt. Vilket ord i frågan är viktigast?';
+}
 
 export interface Quiz {
   id: string;
@@ -179,11 +195,14 @@ const SYSTEM_QUIZ = `Du är en erfaren svensk lärare som gör quiz för att hj�
 Regler:
 - Bygg varje fråga ENBART på elevens material. Hitta inte på fakta som inte finns där.
 - Skriv på tydlig svenska anpassad för elevens årskurs eller gymnasienivå: enkla ord och korta meningar för de yngsta, ämnesbegrepp och mer krävande resonemang högre upp.
+- Många elever har ADHD, autism eller lässvårigheter. Skriv därför korta, raka och bokstavliga frågor: en sak per fråga, inga lurfrågor, ingen ironi eller bildspråk, och inga negationer som "Vilket är INTE…" eller "Vilket stämmer inte…".
+- Ordna frågorna så att de två första är de lättaste, så att eleven kommer igång med att lyckas. Blanda sedan lätta och svårare.
 - Flervalsfrågor har exakt 4 svarsalternativ, ett rätt, och tre rimliga men felaktiga.
 - Fritextfrågor ska kräva att eleven förklarar eller resonerar, inte bara nämner ett ord. Anpassa till åldern: för åk 1–3 en enkel fråga som går att svara på med en eller två meningar, högre upp mer resonemang.
 - "points" är de viktigaste delarna i ett bra svar, skrivna som idéer och inte som exakta ord. Antal: högst 2 för åk 1–3, 2–3 för åk 4–6, 2–4 för åk 7–9 och gymnasiet.
 - "area" är det område i det centrala innehållet (Skolverkets kursplan i Lgr22, eller ämnesplan för gymnasiet) som frågan bäst hör till, skrivet kort, t.ex. "Fotosyntes och förbränning".
 - "source" anger var i materialet svaret finns, t.ex. "Fotosyntesen.pptx, bild 5".
+- "hint" är en kort ledtråd (en mening) som hjälper eleven att komma på svaret utan att säga det, t.ex. vad eleven kan tänka på eller var i materialet det står.
 - "topic" är ett kort uppslagsord (1–3 ord) som frågan handlar om, så som det skulle heta som rubrik i ett uppslagsverk, t.ex. "Fotosyntes" eller "Gustav Vasa".
 Svara ENDAST med JSON.`;
 
@@ -208,8 +227,8 @@ Svara med JSON i exakt detta format:
   "title": "kort rubrik på materialet",
   "subject": "ämnet",
   "questions": [
-    {"type":"mc","question":"...","options":["...","...","...","..."],"correct":0,"explanation":"kort förklaring av rätt svar","source":"...","area":"...","topic":"..."},
-    {"type":"free","question":"...","modelAnswer":"ett bra svar","points":["delar ett fullständigt svar ska ha"],"source":"...","area":"...","topic":"..."}
+    {"type":"mc","question":"...","options":["...","...","...","..."],"correct":0,"explanation":"kort förklaring av rätt svar","hint":"...","source":"...","area":"...","topic":"..."},
+    {"type":"free","question":"...","modelAnswer":"ett bra svar","points":["delar ett fullständigt svar ska ha"],"hint":"...","source":"...","area":"...","topic":"..."}
   ]
 }
 
@@ -301,7 +320,8 @@ export function normalizeQuestion(q: unknown): Question | null {
   const question = str(o.question);
   if (!question) return null;
   const topic = str(o.topic).slice(0, 80);
-  const base = { question, source: str(o.source), area: str(o.area) || 'Övrigt', ...(topic ? { topic } : {}) };
+  const hint = str(o.hint).slice(0, 300);
+  const base = { question, source: str(o.source), area: str(o.area) || 'Övrigt', ...(topic ? { topic } : {}), ...(hint ? { hint } : {}) };
   if (o.type === 'mc') {
     const options = Array.isArray(o.options) ? o.options.map(str).filter(Boolean) : [];
     const correct = Number(o.correct);
@@ -330,7 +350,7 @@ Regler för rättningen:
 - Hellre "partial" än "incorrect" om svaret har något relevant rätt. "incorrect" bara när svaret är fel, tomt eller inte handlar om frågan.
 - Var extra generös med yngre elever. Åk 1–3: rätt huvudidé räcker för "correct". Åk 4–6: "correct" när det viktigaste är med, även om detaljer saknas. Åk 7–9 och gymnasiet: "correct" när de flesta punkterna är med.
 - Om du tvekar mellan två bedömningar, välj den snällare.
-Skriv på tydlig svenska, anpassad till elevens ålder, riktad direkt till eleven ("du"). Börja feedbacken med något som var bra.
+Skriv på tydlig svenska, anpassad till elevens ålder, riktad direkt till eleven ("du"). Börja feedbacken med något som var bra. Använd korta, bokstavliga meningar och aldrig ord som "fel" eller "dåligt": skriv vad som saknas som något eleven kan lägga till.
 Svara ENDAST med JSON.`;
 
 /** Andel bedömningspunkter som räcker för "rätt" på olika stadier. */
