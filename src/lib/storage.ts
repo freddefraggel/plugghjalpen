@@ -24,9 +24,9 @@ const RESULTS_KEY = 'plugghjalpen.results.v1';
 const REWARDS_KEY = 'plugghjalpen.rewards.v1';
 const PREFS_KEY = 'plugghjalpen.prefs.v1';
 
-/** Elevens egna val för hur appen ska kännas, skilda från AI-inställningarna. */
+/** Elevens egna val, skilda från AI-inställningarna. */
 export interface Prefs {
-  /** Lugnt läge: inga poäng, inga fel som visas, ingen konfetti eller animation, större text, uppläsning och paus. */
+  /** Senast valda läge på startsidan: lugnt läge (inga poäng, inga fel som visas, större text, uppläsning, paus) eller med poäng. */
   calm: boolean;
 }
 export const DEFAULT_PREFS: Prefs = { calm: false };

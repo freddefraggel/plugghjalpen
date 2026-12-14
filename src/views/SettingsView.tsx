@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import { AiError, API_URL, complete, listModels, pickAvailableModel, PROVIDERS, serverFetch, type AiSettings, type ProviderId } from '../lib/ai';
-import { clearAll, DEFAULT_PREFS, DEFAULT_SETTINGS, type Prefs } from '../lib/storage';
+import { clearAll, DEFAULT_SETTINGS } from '../lib/storage';
 import { CheckIcon } from '../icons';
 
 interface Props {
   settings: AiSettings;
   onChange: (s: AiSettings) => void;
-  prefs: Prefs;
-  onPrefs: (p: Prefs) => void;
 }
 
-export default function SettingsView({ settings, onChange, prefs, onPrefs }: Props) {
+export default function SettingsView({ settings, onChange }: Props) {
   const [draft, setDraft] = useState<AiSettings>(settings);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error' | 'saved'; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
@@ -85,22 +83,8 @@ export default function SettingsView({ settings, onChange, prefs, onPrefs }: Pro
     <main className="main narrow">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <h1>Inställningar</h1>
-        <p className="lead">Välj hur quizet ska kännas och hur appen når AI:n som gör dina quiz.</p>
+        <p className="lead">Välj hur appen ska nå AI:n som gör dina quiz.</p>
       </div>
-
-      <section className="card" aria-labelledby="calm-h">
-        <h2 id="calm-h">Lugnt läge</h2>
-        <label className="switch-row">
-          <input type="checkbox" checked={prefs.calm} onChange={(e) => onPrefs({ ...prefs, calm: e.target.checked })} />
-          <span>
-            <strong style={{ fontWeight: 600 }}>Slå på lugnt läge</strong>
-            <span className="small muted" style={{ display: 'block' }}>
-              Inga poäng och inga fel svar som visas. Svarar du något annat får du en ledtråd och kan pröva igen.
-              Större text, ingen konfetti eller rörelse, och du kan få frågorna upplästa och ta paus när du vill.
-            </span>
-          </span>
-        </label>
-      </section>
 
       {API_URL && (
         <section className="card" aria-labelledby="mode-h">
@@ -215,7 +199,6 @@ export default function SettingsView({ settings, onChange, prefs, onPrefs }: Pro
             className="btn danger"
             onClick={() => {
               clearAll();
-              onPrefs(DEFAULT_PREFS);
               setDraft(DEFAULT_SETTINGS);
               onChange(DEFAULT_SETTINGS);
               setStatus({ kind: 'saved', text: 'Allt sparat är raderat' });

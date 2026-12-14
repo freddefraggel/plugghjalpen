@@ -9,20 +9,15 @@ interface Props {
   quiz: Quiz;
   sources: Source[];
   settings: AiSettings;
-  /** Träningsläge: direkt rätt/fel, pröva igen, inga poäng och inget sparas. */
-  practice?: boolean;
-  /** Lugnt läge (alltid träning): fel svar visas aldrig, uppläsning och paus. */
+  /** Lugnt läge: inga poäng och inget sparas, fel svar visas aldrig (bara en ledtråd), pröva igen tills rätt, uppläsning och paus. */
   calm?: boolean;
   onExit: () => void;
   onDone: (r: QuizResult) => void;
-  /** Börja om samma quiz, i träningsläge eller med poäng. */
-  onRestart: (practice: boolean) => void;
+  /** Börja om samma quiz, i lugnt läge eller med poäng. */
+  onRestart: (calm: boolean) => void;
 }
 
 const LETTERS = 'ABCDEFGH';
-
-/** Träningsläge: uppmuntran efter ett försök som inte stämde. Inga ord som "fel". */
-const ENCOURAGE = ['Nästan! Prova ett annat svar.', 'Bra försök! Testa ett till.', 'Du är på väg. Ett försök till!'];
 
 /** Flervalssvaret när eleven tryckt på "Jag vet inte". */
 export const DONT_KNOW = -1;
@@ -41,7 +36,7 @@ function speak(text: string) {
   synth.speak(u);
 }
 
-export default function QuizView({ quiz, sources, settings, practice = false, calm = false, onExit, onDone, onRestart }: Props) {
+export default function QuizView({ quiz, sources, settings, calm = false, onExit, onDone, onRestart }: Props) {
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
   const [index, setIndex] = useState(0);
@@ -51,7 +46,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
   const [error, setError] = useState('');
   // Rättningen av fritextsvar sparas per fråga, så att den syns igen när man backar.
   const [grades, setGrades] = useState<(Grade | undefined)[]>([]);
-  // Träningsläge, flerval: felaktiga alternativ som eleven redan prövat.
+  // Lugnt läge, flerval: felaktiga alternativ som eleven redan prövat.
   const [tries, setTries] = useState<number[][]>([]);
   const [finished, setFinished] = useState(false);
   // Frågor där eleven bett om ledtråd, och frågor där eleven tryckt "Jag vet inte".
@@ -89,7 +84,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
 
   function next() {
     if (isLast) {
-      if (practice) {
+      if (calm) {
         setFinished(true);
         return;
       }
@@ -108,9 +103,9 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
 
   function chooseMc(i: number, correct: number) {
     if (i === correct) {
-      // I träningsläget räknas inga poäng, så rätt till slut är bara "rätt".
-      record({ given: i, score: practice ? (wrongTries.length ? 0 : 1) : 1 });
-    } else if (practice) {
+      // I lugnt läge räknas inga poäng, så rätt till slut är bara "rätt".
+      record({ given: i, score: calm ? (wrongTries.length ? 0 : 1) : 1 });
+    } else if (calm) {
       showHint();
       setTries((prev) => {
         const nextTries = [...prev];
@@ -143,7 +138,6 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
     return (
       <PracticeDone
         quiz={quiz}
-        calm={calm}
         onAgain={() => onRestart(true)}
         onScored={() => onRestart(false)}
         onExit={onExit}
@@ -155,7 +149,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
     <header className="quiz-head">
       <button className="back" onClick={onExit}><BackIcon /> Avsluta</button>
       <span style={{ fontWeight: 600 }}>
-        {practice && <span className="chip practice" style={{ marginRight: 8 }}>{calm ? 'Lugnt läge' : 'Träning'}</span>}
+        {calm && <span className="chip practice" style={{ marginRight: 8 }}>Lugnt läge</span>}
         {quiz.title} · {quiz.subject} {levelLabel(quiz.grade, quiz.level)}
       </span>
       {started ? (
@@ -171,7 +165,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
     return (
       <>
         {head}
-        <Intro quiz={quiz} practice={practice} calm={calm} onStart={() => setStarted(true)} />
+        <Intro quiz={quiz} calm={calm} onStart={() => setStarted(true)} />
       </>
     );
   }
@@ -191,7 +185,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
     );
   }
 
-  const nextLabel = isLast ? (practice ? 'Klar' : 'Se resultat') : 'Nästa fråga';
+  const nextLabel = isLast ? (calm ? 'Klar' : 'Se resultat') : 'Nästa fråga';
   const readAloud = () =>
     speak(q.type === 'mc' ? `${q.question} ${q.options.map((o, i) => `${LETTERS[i]}: ${o}.`).join(' ')}` : q.question);
 
@@ -238,9 +232,6 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
             </div>
             {!answer && hintShown && (
               <div className="feedback gentle" role="status">
-                {wrongTries.length > 0 && !calm && (
-                  <span className="title try">{ENCOURAGE[(wrongTries.length - 1) % ENCOURAGE.length]}</span>
-                )}
                 <p><strong style={{ fontWeight: 600 }}>Ledtråd:</strong> {hintFor(q)}</p>
               </div>
             )}
@@ -265,7 +256,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
               </div>
             )}
             {error && <div className="error" role="alert">{error}</div>}
-            {grade && <FreeFeedback q={q} grade={grade} practice={practice} calm={calm} />}
+            {grade && <FreeFeedback q={q} grade={grade} calm={calm} />}
             {skipped && (
               <div className="feedback gentle" role="status">
                 <span className="title try">Ingen fara! Så här kan man svara:</span>
@@ -289,7 +280,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, ca
             )}
             {q.type === 'free' && grade && grade.verdict !== 'correct' && (
               <button className="btn secondary" onClick={() => { setGrade(null); setAt<AnswerRecord>(setAnswers, index, undefined); }}>
-                {practice ? 'Skriv om svaret' : 'Försök igen'}
+                {calm ? 'Skriv om svaret' : 'Försök igen'}
               </button>
             )}
             {answer && <button className="btn big" onClick={next}>{nextLabel}</button>}
@@ -311,7 +302,7 @@ function Dots({ total, index, answered }: { total: number; index: number; answer
   );
 }
 
-function Intro({ quiz, practice, calm, onStart }: { quiz: Quiz; practice: boolean; calm: boolean; onStart: () => void }) {
+function Intro({ quiz, calm, onStart }: { quiz: Quiz; calm: boolean; onStart: () => void }) {
   const n = quiz.questions.length;
   const minutes = estimateMinutes(quiz.questions);
   return (
@@ -329,8 +320,6 @@ function Intro({ quiz, practice, calm, onStart }: { quiz: Quiz; practice: boolea
               <li>Inga poäng räknas. Svarar du något annat får du en ledtråd och kan pröva igen.</li>
               <li>Tryck på <strong>Läs upp</strong> för att höra frågan, och på <strong>Paus</strong> när du vill vila.</li>
             </>
-          ) : practice ? (
-            <li>Inga poäng räknas. Du kan pröva igen tills du hittar svaret.</li>
           ) : (
             <li>Du ser svaret efter varje fråga och får poäng i slutet. Alla svarar fel ibland, det är så man lär sig.</li>
           )}
@@ -357,7 +346,7 @@ function McFeedback({ q, answer, skipped, afterTries }: { q: McQuestion; answer:
   );
 }
 
-function FreeFeedback({ q, grade, practice, calm }: { q: FreeQuestion; grade: Grade; practice: boolean; calm: boolean }) {
+function FreeFeedback({ q, grade, calm }: { q: FreeQuestion; grade: Grade; calm: boolean }) {
   const met = grade.pointsMet.filter(Boolean).length;
   const title = grade.verdict === 'correct' ? 'Riktigt bra!' : grade.verdict === 'partial' ? 'Bra tänkt, du är på väg!' : 'Bra försök! Vi tar det en gång till.';
   // Inga varnings- eller felfärger: det som saknas visas som något att lägga till.
@@ -366,7 +355,7 @@ function FreeFeedback({ q, grade, practice, calm }: { q: FreeQuestion; grade: Gr
     <div className={`feedback ${grade.verdict !== 'correct' ? 'gentle' : ''}`} role="status">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <span className={`title ${tone}`}>{title}</span>
-        {q.points.length > 0 && !calm && (!practice || met > 0) && <span className={`badge ${tone}`}>{met} av {q.points.length} delar med</span>}
+        {q.points.length > 0 && !calm && <span className={`badge ${tone}`}>{met} av {q.points.length} delar med</span>}
       </div>
       {grade.feedback && <p>{grade.feedback}</p>}
       {q.points.length > 0 && (
@@ -392,19 +381,19 @@ function FreeFeedback({ q, grade, practice, calm }: { q: FreeQuestion; grade: Gr
   );
 }
 
-function PracticeDone({ quiz, calm, onAgain, onScored, onExit }: { quiz: Quiz; calm: boolean; onAgain: () => void; onScored: () => void; onExit: () => void }) {
+function PracticeDone({ quiz, onAgain, onScored, onExit }: { quiz: Quiz; onAgain: () => void; onScored: () => void; onExit: () => void }) {
   return (
     <main className="main narrow">
       <section className="card" style={{ alignItems: 'center', textAlign: 'center' }}>
-        <span className="chip practice">{calm ? 'Lugnt läge' : 'Träning'}</span>
+        <span className="chip practice">Lugnt läge</span>
         <h1 className="question" style={{ margin: 0 }}>Bra tränat!</h1>
         <p className="muted" style={{ margin: 0 }}>
           Du har gått igenom alla {quiz.questions.length} frågor i {quiz.title}.
-          {calm ? ' Varje fråga du tränar på gör att mer sitter nästa gång.' : ' Inga poäng räknades. Vill du se hur mycket som sitter kan du köra samma frågor med poäng.'}
+          {' '}Varje fråga du tränar på gör att mer sitter nästa gång. Vill du se hur mycket som sitter kan du köra samma frågor med poäng.
         </p>
         <div className="inline" style={{ justifyContent: 'center' }}>
-          {!calm && <button className="btn big" onClick={onScored}>Kör med poäng</button>}
-          <button className={calm ? 'btn big' : 'btn secondary'} onClick={onAgain}>Träna igen</button>
+          <button className="btn big" onClick={onAgain}>Träna igen</button>
+          <button className="btn secondary" onClick={onScored}>Kör med poäng</button>
           <button className="btn secondary" onClick={onExit}>Nytt quiz</button>
         </div>
       </section>
