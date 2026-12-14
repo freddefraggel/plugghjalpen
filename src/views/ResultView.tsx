@@ -7,19 +7,22 @@ import type { QuizReward } from '../lib/rewards';
 import Confetti from './Confetti';
 import ReadMore from './ReadMore';
 import type { AiSettings } from '../lib/ai';
+import { CheckIcon } from '../icons';
 
 interface Props {
   result: QuizResult;
   settings: AiSettings;
   /** Finns bara direkt efter ett quiz, inte när ett gammalt resultat öppnas. */
   reward?: QuizReward;
+  /** Lugnt läge: ingen konfetti och ingen knapp för att köra med poäng. */
+  calm?: boolean;
   onRetry: (q: Quiz, practice: boolean) => void;
   onNew: () => void;
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
 
-export default function ResultView({ result, settings, reward, onRetry, onNew }: Props) {
+export default function ResultView({ result, settings, reward, calm = false, onRetry, onNew }: Props) {
   const { quiz, answers } = result;
   const [criteria, setCriteria] = useState<Lgr22Criteria[]>([]);
   useEffect(() => {
@@ -43,13 +46,26 @@ export default function ResultView({ result, settings, reward, onRetry, onNew }:
     areas.set(q.area, a);
   });
 
+  const known = quiz.questions.filter((_, i) => (answers[i]?.score ?? 0) >= 1);
   const weak = quiz.questions.map((q, i) => ({ q, a: answers[i] })).filter((x) => (x.a?.score ?? 0) < 1);
   const hardQuiz = (): Quiz => ({ ...quiz, id: Math.random().toString(36).slice(2, 10), createdAt: Date.now(), questions: weak.map((w) => w.q) });
   const message = pct >= 0.9 ? 'Grymt, du kan det här!' : pct >= 0.7 ? 'Snyggt jobbat!' : pct >= 0.4 ? 'Bra början, plugga lite till!' : 'Fortsätt öva, det kommer!';
 
   return (
     <main className="main">
-      {reward && (pct >= 0.8 || reward.newBadges.length > 0) && <Confetti />}
+      {reward && !calm && (pct >= 0.8 || reward.newBadges.length > 0) && <Confetti />}
+      <section className="card" aria-labelledby="known-h">
+        <h2 id="known-h">Det här kan du</h2>
+        {known.length > 0 ? (
+          <ul className="knows">
+            {known.map((q, i) => (
+              <li key={i}><CheckIcon /><span>{q.topic ? <><strong style={{ fontWeight: 600 }}>{q.topic}:</strong> {q.question}</> : q.question}</span></li>
+            ))}
+          </ul>
+        ) : (
+          <p style={{ margin: 0, color: 'var(--ink-2)' }}>Du har tränat på {total} frågor. Allt du har sett nu gör det lättare nästa gång!</p>
+        )}
+      </section>
       {reward && reward.newBadges.length > 0 && (
         <section className="card" aria-labelledby="new-badges-h">
           <h2 id="new-badges-h">{reward.newBadges.length === 1 ? 'Nytt märke!' : 'Nya märken!'}</h2>
@@ -97,7 +113,7 @@ export default function ResultView({ result, settings, reward, onRetry, onNew }:
       </div>
 
       <section className="card">
-        <h2>{weak.length ? 'Plugga lite mer på' : 'Alla rätt!'}</h2>
+        <h2>{weak.length ? 'Att öva på' : 'Alla rätt!'}</h2>
         {weak.map(({ q, a }, i) => (
           <div className="review" key={i}>
             <span className={`chip ${q.type}`}>{q.type === 'mc' ? 'Flerval' : 'Fritext'}</span>
@@ -114,8 +130,8 @@ export default function ResultView({ result, settings, reward, onRetry, onNew }:
         <div className="inline" style={{ marginTop: 6 }}>
           {weak.length > 0 && (
             <>
-              <button className="btn big" onClick={() => onRetry(hardQuiz(), true)}>Träna på de svåra frågorna</button>
-              <button className="btn secondary" onClick={() => onRetry(hardQuiz(), false)}>Kör dem med poäng</button>
+              <button className="btn big" onClick={() => onRetry(hardQuiz(), true)}>Träna på de här frågorna</button>
+              {!calm && <button className="btn secondary" onClick={() => onRetry(hardQuiz(), false)}>Kör dem med poäng</button>}
             </>
           )}
           <button className="btn secondary" onClick={onNew}>Nytt quiz</button>

@@ -22,6 +22,16 @@ export interface QuizResult {
 const SETTINGS_KEY = 'plugghjalpen.settings.v1';
 const RESULTS_KEY = 'plugghjalpen.results.v1';
 const REWARDS_KEY = 'plugghjalpen.rewards.v1';
+const PREFS_KEY = 'plugghjalpen.prefs.v1';
+
+/** Elevens egna val för hur appen ska kännas, skilda från AI-inställningarna. */
+export interface Prefs {
+  /** Lugnt läge: inga poäng, inga fel som visas, ingen konfetti eller animation, större text, uppläsning och paus. */
+  calm: boolean;
+}
+export const DEFAULT_PREFS: Prefs = { calm: false };
+export const loadPrefs = (): Prefs => ({ ...DEFAULT_PREFS, ...read<Partial<Prefs>>(PREFS_KEY, {}) });
+export const savePrefs = (p: Prefs) => write(PREFS_KEY, p);
 
 export const DEFAULT_SETTINGS: AiSettings = { mode: API_URL ? 'server' : 'own', provider: 'anthropic', model: 'claude-haiku-5-5', keys: {} };
 
@@ -75,6 +85,7 @@ export function clearAll() {
     localStorage.removeItem(SETTINGS_KEY);
     localStorage.removeItem(RESULTS_KEY);
     localStorage.removeItem(REWARDS_KEY);
+    localStorage.removeItem(PREFS_KEY);
   } catch {
     /* ignorera */
   }
