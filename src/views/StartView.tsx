@@ -275,11 +275,6 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
               <button aria-pressed={!calm} onClick={() => onCalm(false)}>Med poäng</button>
               <button aria-pressed={calm} onClick={() => onCalm(true)}>Lugnt läge</button>
             </div>
-            <span className="small muted">
-              {calm
-                ? 'Inga poäng. Svarar du något annat får du en ledtråd och kan pröva igen. Större text, uppläsning och paus.'
-                : 'Svara på alla frågor och få poäng i slutet.'}
-            </span>
           </div>
           <div className="field">
             <label htmlFor="antal" className="label-row"><span>Antal frågor</span><strong>{count}</strong></label>
