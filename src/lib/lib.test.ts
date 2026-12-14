@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { parseJsonLoose } from './ai';
-import { normalizeQuestion, buildMaterial, scoreOf, parseQuizResponse, materialWarning, hintFor, estimateMinutes } from './quiz';
+import { normalizeQuestion, buildMaterial, scoreOf, parseQuizResponse, materialWarning, hintFor } from './quiz';
 import { extractPptxFromBuffer, textSource } from './extract';
 
 describe('parseJsonLoose', () => {
@@ -254,7 +254,7 @@ describe('snällare rättning av fritext', () => {
   });
 });
 
-describe('ledtrådar och tid', () => {
+describe('ledtrådar', () => {
   const mc = { type: 'mc' as const, question: 'Vad?', options: ['a', 'b'], correct: 0, explanation: '', source: 'Bok.pdf, sida 2', area: 'A' };
   it('sparar AI:ns ledtråd', () => {
     const q = normalizeQuestion({ ...mc, hint: ' Tänk på solen. ' });
@@ -265,10 +265,5 @@ describe('ledtrådar och tid', () => {
     expect(hintFor({ ...mc, hint: 'Tänk på solen.' })).toBe('Tänk på solen.');
     expect(hintFor(mc)).toContain('Bok.pdf, sida 2');
     expect(hintFor({ ...mc, source: '' })).toMatch(/Läs frågan/);
-  });
-  it('uppskattar tiden i minuter', () => {
-    const free = { type: 'free' as const, question: 'Varför?', modelAnswer: '', points: [], source: '', area: 'A' };
-    expect(estimateMinutes([mc])).toBe(1);
-    expect(estimateMinutes([mc, mc, mc, mc, free, free])).toBe(5);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { AiSettings } from '../lib/ai';
 import type { Source } from '../lib/extract';
-import { buildMaterial, estimateMinutes, gradeAnswer, hintFor, levelLabel, scoreOf, type FreeQuestion, type Grade, type McQuestion, type Question, type Quiz } from '../lib/quiz';
+import { buildMaterial, gradeAnswer, hintFor, levelLabel, scoreOf, type FreeQuestion, type Grade, type McQuestion, type Question, type Quiz } from '../lib/quiz';
 import type { AnswerRecord, QuizResult } from '../lib/storage';
 import { BackIcon, CheckIcon } from '../icons';
 
@@ -37,7 +37,6 @@ function speak(text: string) {
 }
 
 export default function QuizView({ quiz, sources, settings, calm = false, onExit, onDone, onRestart }: Props) {
-  const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<(AnswerRecord | undefined)[]>([]);
@@ -152,23 +151,12 @@ export default function QuizView({ quiz, sources, settings, calm = false, onExit
         {calm && <span className="chip practice" style={{ marginRight: 8 }}>Lugnt läge</span>}
         {quiz.title} · {quiz.subject} {levelLabel(quiz.grade, quiz.level)}
       </span>
-      {started ? (
-        <span className="inline" style={{ alignItems: 'center' }}>
-          {calm && <button className="btn secondary small" onClick={() => setPaused(true)}>Paus</button>}
-          <span className="muted" style={{ fontSize: 15 }}>Fråga {index + 1} av {total}</span>
-        </span>
-      ) : <span />}
+      <span className="inline" style={{ alignItems: 'center' }}>
+        {calm && <button className="btn secondary small" onClick={() => setPaused(true)}>Paus</button>}
+        <span className="muted" style={{ fontSize: 15 }}>Fråga {index + 1} av {total}</span>
+      </span>
     </header>
   );
-
-  if (!started) {
-    return (
-      <>
-        {head}
-        <Intro quiz={quiz} calm={calm} onStart={() => setStarted(true)} />
-      </>
-    );
-  }
 
   if (paused) {
     return (
@@ -299,34 +287,6 @@ function Dots({ total, index, answered }: { total: number; index: number; answer
         <li key={i} className={`${answered[i] ? 'done' : ''} ${i === index ? 'current' : ''}`} aria-hidden="true" />
       ))}
     </ol>
-  );
-}
-
-function Intro({ quiz, calm, onStart }: { quiz: Quiz; calm: boolean; onStart: () => void }) {
-  const n = quiz.questions.length;
-  const minutes = estimateMinutes(quiz.questions);
-  return (
-    <main className="main narrow">
-      <section className="card">
-        <h1 className="question" style={{ margin: 0 }}>Så här går det till</h1>
-        <p style={{ margin: 0, fontSize: 18 }}>
-          <strong>{n} frågor</strong>, ungefär {minutes} {minutes === 1 ? 'minut' : 'minuter'}. Det är ingen tidsgräns.
-        </p>
-        <ul className="intro-list">
-          <li>Behöver du hjälp? Tryck på <strong>Ledtråd</strong>.</li>
-          <li>Vet du inte? Tryck på <strong>Jag vet inte</strong>, så får du se svaret. Det är helt okej.</li>
-          {calm ? (
-            <>
-              <li>Inga poäng räknas. Svarar du något annat får du en ledtråd och kan pröva igen.</li>
-              <li>Tryck på <strong>Läs upp</strong> för att höra frågan, och på <strong>Paus</strong> när du vill vila.</li>
-            </>
-          ) : (
-            <li>Du ser svaret efter varje fråga och får poäng i slutet. Alla svarar fel ibland, det är så man lär sig.</li>
-          )}
-        </ul>
-        <div><button className="btn big" onClick={onStart}>Börja</button></div>
-      </section>
-    </main>
   );
 }
 

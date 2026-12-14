@@ -62,12 +62,6 @@ export interface FreeQuestion {
 
 export type Question = McQuestion | FreeQuestion;
 
-/** Ungefärlig tid för quizet i minuter, så att eleven vet vad som väntar. */
-export function estimateMinutes(questions: Question[]) {
-  const secs = questions.reduce((s, q) => s + (q.type === 'mc' ? 25 : 90), 0);
-  return Math.max(1, Math.round(secs / 60));
-}
-
 /** Ledtråden för en fråga: AI:ns egen ledtråd, annars var i materialet svaret finns. */
 export function hintFor(q: Question) {
   if (q.hint) return q.hint;

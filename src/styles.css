@@ -247,7 +247,6 @@ textarea.input { border-width: 2px; border-radius: 16px; padding: 16px; font-siz
 .dots li.done { background: var(--accent); border-color: var(--accent); }
 .dots li.current { outline: 3px solid var(--accent-dash); outline-offset: 2px; }
 
-.intro-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 17px; }
 .switch-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
 .switch-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
 .knows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
