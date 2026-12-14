@@ -117,6 +117,7 @@ textarea.input { border-width: 2px; border-radius: 16px; padding: 16px; font-siz
 .chip.mc { background: var(--accent-soft); color: var(--accent-ink); }
 .chip.free { background: var(--free-soft); color: var(--free); }
 .chip.area { background: var(--note); color: var(--note-ink); font-weight: 500; }
+.chip.practice { background: var(--warn-soft); color: var(--warn-ink); }
 
 .progress { height: 8px; background: var(--line); }
 .progress > div { height: 8px; background: var(--accent); border-radius: 0 4px 4px 0; transition: width 0.3s; }

@@ -11,7 +11,7 @@ interface Props {
   settings: AiSettings;
   sources: Source[];
   setSources: (s: Source[]) => void;
-  onQuiz: (q: Quiz) => void;
+  onQuiz: (q: Quiz, practice: boolean) => void;
   goSettings: () => void;
 }
 
@@ -75,6 +75,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
   }, [subject, grade, school, level]);
   const [mix, setMix] = useState<QuestionMix>('mixed');
   const [count, setCount] = useState(10);
+  const [practice, setPractice] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [deadline, setDeadline] = useState(0);
@@ -136,7 +137,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
     setDeadline(0);
     const stop = onAiCall((d) => { setDeadline(d); setNow(Date.now()); });
     try {
-      onQuiz(await generateQuiz(settings, sources, { subject, grade, level: school === 'GY' ? level : undefined, mix, count }));
+      onQuiz(await generateQuiz(settings, sources, { subject, grade, level: school === 'GY' ? level : undefined, mix, count }), practice);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -272,6 +273,14 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
                 <button key={m.id} className="pill" aria-pressed={mix === m.id} onClick={() => setMix(m.id)}>{m.label}</button>
               ))}
             </div>
+          </div>
+          <div className="field">
+            <span className="label" id="lage-h">Läge</span>
+            <div className="pills" role="group" aria-labelledby="lage-h">
+              <button className="pill" aria-pressed={!practice} onClick={() => setPractice(false)}>Quiz med poäng</button>
+              <button className="pill" aria-pressed={practice} onClick={() => setPractice(true)}>Träna</button>
+            </div>
+            {practice && <span className="small muted">Du ser direkt om du svarat rätt och kan försöka igen. Inga poäng räknas.</span>}
           </div>
           <div className="field">
             <label htmlFor="antal">Antal frågor: {count}</label>

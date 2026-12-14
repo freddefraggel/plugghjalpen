@@ -13,7 +13,7 @@ interface Props {
   settings: AiSettings;
   /** Finns bara direkt efter ett quiz, inte när ett gammalt resultat öppnas. */
   reward?: QuizReward;
-  onRetry: (q: Quiz) => void;
+  onRetry: (q: Quiz, practice: boolean) => void;
   onNew: () => void;
 }
 
@@ -44,6 +44,7 @@ export default function ResultView({ result, settings, reward, onRetry, onNew }:
   });
 
   const weak = quiz.questions.map((q, i) => ({ q, a: answers[i] })).filter((x) => (x.a?.score ?? 0) < 1);
+  const hardQuiz = (): Quiz => ({ ...quiz, id: Math.random().toString(36).slice(2, 10), createdAt: Date.now(), questions: weak.map((w) => w.q) });
   const message = pct >= 0.9 ? 'Grymt, du kan det här!' : pct >= 0.7 ? 'Snyggt jobbat!' : pct >= 0.4 ? 'Bra början, plugga lite till!' : 'Fortsätt öva, det kommer!';
 
   return (
@@ -112,12 +113,10 @@ export default function ResultView({ result, settings, reward, onRetry, onNew }:
         ))}
         <div className="inline" style={{ marginTop: 6 }}>
           {weak.length > 0 && (
-            <button
-              className="btn big"
-              onClick={() => onRetry({ ...quiz, id: Math.random().toString(36).slice(2, 10), createdAt: Date.now(), questions: weak.map((w) => w.q) })}
-            >
-              Öva på de svåra frågorna
-            </button>
+            <>
+              <button className="btn big" onClick={() => onRetry(hardQuiz(), true)}>Träna på de svåra frågorna</button>
+              <button className="btn secondary" onClick={() => onRetry(hardQuiz(), false)}>Kör dem med poäng</button>
+            </>
           )}
           <button className="btn secondary" onClick={onNew}>Nytt quiz</button>
         </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { AiSettings } from '../lib/ai';
 import type { Source } from '../lib/extract';
 import { buildMaterial, gradeAnswer, levelLabel, scoreOf, type FreeQuestion, type Grade, type Quiz } from '../lib/quiz';
@@ -9,52 +9,100 @@ interface Props {
   quiz: Quiz;
   sources: Source[];
   settings: AiSettings;
+  /** Träningsläge: direkt rätt/fel, pröva igen, inga poäng och inget sparas. */
+  practice?: boolean;
   onExit: () => void;
   onDone: (r: QuizResult) => void;
+  /** Börja om samma quiz, i träningsläge eller med poäng. */
+  onRestart: (practice: boolean) => void;
 }
 
 const LETTERS = 'ABCDEFGH';
 
-export default function QuizView({ quiz, sources, settings, onExit, onDone }: Props) {
+export default function QuizView({ quiz, sources, settings, practice = false, onExit, onDone, onRestart }: Props) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<(AnswerRecord | undefined)[]>([]);
   const [draft, setDraft] = useState('');
   const [grading, setGrading] = useState(false);
   const [error, setError] = useState('');
-  const [grade, setGrade] = useState<Grade | null>(null);
+  // Rättningen av fritextsvar sparas per fråga, så att den syns igen när man backar.
+  const [grades, setGrades] = useState<(Grade | undefined)[]>([]);
+  // Träningsläge, flerval: felaktiga alternativ som eleven redan prövat.
+  const [tries, setTries] = useState<number[][]>([]);
+  const [finished, setFinished] = useState(false);
 
   const q = quiz.questions[index];
   const answer = answers[index];
+  const grade = grades[index] ?? null;
+  const wrongTries = tries[index] ?? [];
   const total = quiz.questions.length;
   const isLast = index === total - 1;
 
-  const record = (a: AnswerRecord) => setAnswers((prev) => {
-    const next = [...prev];
-    next[index] = a;
-    return next;
-  });
+  const setAt = <T,>(set: Dispatch<SetStateAction<(T | undefined)[]>>, i: number, v: T | undefined) =>
+    set((prev) => {
+      const next = [...prev];
+      next[i] = v;
+      return next;
+    });
+  const record = (a: AnswerRecord) => setAt<AnswerRecord>(setAnswers, index, a);
+  const setGrade = (g: Grade | null) => setAt<Grade>(setGrades, index, g ?? undefined);
+
+  function go(i: number) {
+    setIndex(i);
+    const given = answers[i]?.given;
+    setDraft(typeof given === 'string' ? given : '');
+    setError('');
+  }
 
   function next() {
     if (isLast) {
+      if (practice) {
+        setFinished(true);
+        return;
+      }
       const final = quiz.questions.map((_, i) => answers[i] ?? { given: '', score: 0 });
       onDone({ quiz, answers: final, finishedAt: Date.now() });
       return;
     }
-    setIndex(index + 1);
-    setDraft('');
-    setGrade(null);
-    setError('');
+    go(index + 1);
+  }
+
+  function chooseMc(i: number, correct: number) {
+    if (i === correct) {
+      // I träningsläget räknas inga poäng, så rätt till slut är bara "rätt".
+      record({ given: i, score: practice ? (wrongTries.length ? 0 : 1) : 1 });
+    } else if (practice) {
+      setTries((prev) => {
+        const nextTries = [...prev];
+        nextTries[index] = [...(prev[index] ?? []), i];
+        return nextTries;
+      });
+    } else {
+      record({ given: i, score: 0 });
+    }
+  }
+
+  if (finished) {
+    return (
+      <PracticeDone
+        quiz={quiz}
+        onAgain={() => onRestart(true)}
+        onScored={() => onRestart(false)}
+        onExit={onExit}
+      />
+    );
   }
 
   async function submitFree(fq: FreeQuestion) {
     if (!draft.trim()) return;
+    const at = index; // Eleven kan backa medan AI:n rättar.
     setGrading(true);
     setError('');
     try {
       const material = sources.length ? buildMaterial(sources).text : fq.modelAnswer;
       const g = await gradeAnswer(settings, fq, draft, quiz.grade, material, quiz.level);
-      setGrade(g);
-      record({ given: draft, score: scoreOf(g.verdict), feedback: g.feedback, tip: g.tip, pointsMet: g.pointsMet });
+      setAt<Grade>(setGrades, at, g);
+      setAt<AnswerRecord>(setAnswers, at, { given: draft, score: scoreOf(g.verdict), feedback: g.feedback, tip: g.tip, pointsMet: g.pointsMet });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -62,11 +110,16 @@ export default function QuizView({ quiz, sources, settings, onExit, onDone }: Pr
     }
   }
 
+  const nextLabel = isLast ? (practice ? 'Klar' : 'Se resultat') : 'Nästa fråga';
+
   return (
     <>
       <header className="quiz-head">
         <button className="back" onClick={onExit}><BackIcon /> Avsluta</button>
-        <span style={{ fontWeight: 600 }}>{quiz.title} · {quiz.subject} {levelLabel(quiz.grade, quiz.level)}</span>
+        <span style={{ fontWeight: 600 }}>
+          {practice && <span className="chip practice" style={{ marginRight: 8 }}>Träning</span>}
+          {quiz.title} · {quiz.subject} {levelLabel(quiz.grade, quiz.level)}
+        </span>
         <span className="muted" style={{ fontSize: 15 }}>Fråga {index + 1} av {total}</span>
       </header>
       <div className="progress" role="progressbar" aria-valuenow={index + 1} aria-valuemin={1} aria-valuemax={total} aria-label="Hur långt du kommit">
@@ -85,25 +138,33 @@ export default function QuizView({ quiz, sources, settings, onExit, onDone }: Pr
             <div className="options">
               {q.options.map((opt, i) => {
                 const chosen = answer?.given === i;
-                const state = answer ? (i === q.correct ? 'correct' : chosen ? 'wrong' : '') : '';
+                const triedWrong = wrongTries.includes(i);
+                const state = answer ? (i === q.correct ? 'correct' : chosen ? 'wrong' : triedWrong ? 'wrong' : '') : triedWrong ? 'wrong' : '';
                 return (
                   <button
                     key={i}
                     className={`option ${state}`}
-                    disabled={Boolean(answer)}
-                    onClick={() => record({ given: i, score: i === q.correct ? 1 : 0 })}
+                    disabled={Boolean(answer) || triedWrong}
+                    onClick={() => chooseMc(i, q.correct)}
                   >
                     <span className="letter">{LETTERS[i]}</span>
                     <span className="label-text">{opt}</span>
                     {state === 'correct' && <span className="mark"><CheckIcon /> Rätt</span>}
-                    {state === 'wrong' && <span className="mark"><CrossIcon /> Ditt svar</span>}
+                    {state === 'wrong' && <span className="mark"><CrossIcon /> {chosen ? 'Ditt svar' : 'Fel'}</span>}
                   </button>
                 );
               })}
             </div>
+            {practice && !answer && wrongTries.length > 0 && (
+              <div className="feedback" role="status">
+                <span className="title bad">Inte riktigt, försök igen!</span>
+              </div>
+            )}
             {answer && (
               <div className="feedback" role="status">
-                <span className={`title ${answer.score ? 'ok' : 'bad'}`}>{answer.score ? 'Bra jobbat!' : 'Inte riktigt.'}</span>
+                <span className={`title ${answer.given === q.correct ? 'ok' : 'bad'}`}>
+                  {answer.given !== q.correct ? 'Inte riktigt.' : practice && wrongTries.length ? 'Rätt, där satt den!' : 'Bra jobbat!'}
+                </span>
                 {q.explanation && <p>{q.explanation}</p>}
                 {q.source && <p className="small muted">Från ditt material: {q.source}</p>}
               </div>
@@ -127,22 +188,28 @@ export default function QuizView({ quiz, sources, settings, onExit, onDone }: Pr
           </>
         )}
 
-        <div className={`actions ${q.type === 'mc' ? 'end' : ''}`}>
-          {q.type === 'free' && !grade && (
-            <>
-              <button className="btn secondary" onClick={next}>Hoppa över</button>
-              <button className="btn big" disabled={!draft.trim() || grading} onClick={() => submitFree(q)}>
-                {grading ? <><span className="spinner" /> Rättar…</> : 'Rätta mitt svar'}
-              </button>
-            </>
-          )}
-          {q.type === 'free' && grade && (
-            <>
-              <button className="btn secondary" onClick={() => setGrade(null)}>Försök igen</button>
-              <button className="btn big" onClick={next}>{isLast ? 'Se resultat' : 'Nästa fråga'}</button>
-            </>
-          )}
-          {q.type === 'mc' && answer && <button className="btn big" onClick={next}>{isLast ? 'Se resultat' : 'Nästa fråga'}</button>}
+        <div className="actions">
+          {index > 0 ? (
+            <button className="btn secondary" disabled={grading} onClick={() => go(index - 1)}><BackIcon /> Föregående</button>
+          ) : <span />}
+          <div className="inline">
+            {q.type === 'free' && !grade && (
+              <>
+                <button className="btn secondary" onClick={next}>Hoppa över</button>
+                <button className="btn big" disabled={!draft.trim() || grading} onClick={() => submitFree(q)}>
+                  {grading ? <><span className="spinner" /> Rättar…</> : 'Rätta mitt svar'}
+                </button>
+              </>
+            )}
+            {q.type === 'free' && grade && (
+              <>
+                <button className="btn secondary" onClick={() => setGrade(null)}>Försök igen</button>
+                <button className="btn big" onClick={next}>{nextLabel}</button>
+              </>
+            )}
+            {q.type === 'mc' && !answer && practice && <button className="btn secondary" onClick={next}>Hoppa över</button>}
+            {q.type === 'mc' && answer && <button className="btn big" onClick={next}>{nextLabel}</button>}
+          </div>
         </div>
       </main>
     </>
@@ -180,5 +247,25 @@ function FreeFeedback({ q, grade }: { q: FreeQuestion; grade: Grade }) {
         </details>
       )}
     </div>
+  );
+}
+
+function PracticeDone({ quiz, onAgain, onScored, onExit }: { quiz: Quiz; onAgain: () => void; onScored: () => void; onExit: () => void }) {
+  return (
+    <main className="main narrow">
+      <section className="card" style={{ alignItems: 'center', textAlign: 'center' }}>
+        <span className="chip practice">Träning</span>
+        <h1 className="question" style={{ margin: 0 }}>Bra tränat!</h1>
+        <p className="muted" style={{ margin: 0 }}>
+          Du har gått igenom alla {quiz.questions.length} frågor i {quiz.title}. Inga poäng räknades.
+          Vill du se hur mycket som sitter kan du köra samma frågor med poäng.
+        </p>
+        <div className="inline" style={{ justifyContent: 'center' }}>
+          <button className="btn big" onClick={onScored}>Kör med poäng</button>
+          <button className="btn secondary" onClick={onAgain}>Träna igen</button>
+          <button className="btn secondary" onClick={onExit}>Nytt quiz</button>
+        </div>
+      </section>
+    </main>
   );
 }
