@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAiCall, type AiSettings } from '../lib/ai';
 import { extractFile, extractLink, textSource, type Source } from '../lib/extract';
-import { generateQuiz, GRADES, SUBJECTS, stageFor, materialWarning, type Quiz, type QuestionMix } from '../lib/quiz';
+import { generateQuiz, GRADES, SUBJECTS, materialWarning, type Quiz, type QuestionMix } from '../lib/quiz';
 import { AlertIcon, CloseIcon, CurriculumIcon, UploadIcon } from '../icons';
-import { GY_GRADE, loadIndex, loadSubject, schoolOf, stageForLevel } from '../lib/curriculum';
-import CurriculumDialog from './CurriculumDialog';
-import { stageForGrade, type Lgr22Stage } from '../lib/lgr22-parse';
+import { GY_GRADE, loadIndex, loadSubject, schoolOf } from '../lib/curriculum';
 
 interface Props {
   settings: AiSettings;
@@ -33,8 +31,6 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
   const [level, setLevel] = useState('');
   const [levels, setLevels] = useState<string[]>([]);
   const [gySubjects, setGySubjects] = useState<string[]>([]);
-  const [stage, setStage] = useState<Lgr22Stage | null>(null);
-  const [showCurriculum, setShowCurriculum] = useState(false);
   const school = schoolOf(grade);
   const subjects = school === 'GY' ? gySubjects : SUBJECTS;
 
@@ -51,28 +47,21 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
     if (subject && subjects.length && !subjects.includes(subject)) setSubject('');
   }, [subjects, subject]);
 
-  // Hämta Skolverkets centrala innehåll för valt ämne och årskurs eller nivå, om datan finns.
+  // På gymnasiet har ämnet nivåer (kurser) som eleven väljer mellan.
   useEffect(() => {
     let alive = true;
-    setStage(null);
-    if (!subject) {
+    if (!subject || school !== 'GY') {
       setLevels([]);
       return;
     }
     loadSubject(subject, school).then((s) => {
       if (!alive) return;
-      if (school === 'GY') {
-        const names = s?.stages.map((x) => x.years) ?? [];
-        setLevels(names);
-        setStage((s && stageForLevel(s, level)) ?? null);
-        if (s && names.length && !names.includes(level)) setLevel(names[0]);
-      } else {
-        setLevels([]);
-        setStage((s && stageForGrade(s, grade)) ?? null);
-      }
+      const names = s?.stages.map((x) => x.years) ?? [];
+      setLevels(names);
+      if (names.length && !names.includes(level)) setLevel(names[0]);
     });
     return () => { alive = false; };
-  }, [subject, grade, school, level]);
+  }, [subject, school, level]);
   const [mix, setMix] = useState<QuestionMix>('mixed');
   const [count, setCount] = useState(10);
   const [practice, setPractice] = useState(false);
@@ -174,11 +163,13 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
             onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}
           >
-            <span style={{ color: 'var(--accent)' }}><UploadIcon /></span>
-            <p style={{ fontSize: 18, fontWeight: 600 }}>Dra hit filer eller</p>
-            <button className="btn" onClick={() => fileInput.current?.click()} disabled={loadingFiles}>
-              {loadingFiles ? <><span className="spinner" /> Läser in…</> : 'Välj filer'}
-            </button>
+            <div className="drop-row">
+              <span className="drop-icon"><UploadIcon /></span>
+              <span className="drop-text">Dra hit filer eller</span>
+              <button className="btn" onClick={() => fileInput.current?.click()} disabled={loadingFiles}>
+                {loadingFiles ? <><span className="spinner" /> Läser in…</> : 'Välj filer'}
+              </button>
+            </div>
             <input
               ref={fileInput}
               type="file"
@@ -188,11 +179,11 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
               aria-label="Välj filer"
               onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }}
             />
-            <p className="small muted">Word, PowerPoint, PDF eller text. Från Google Docs: Arkiv › Ladda ned › Microsoft Word.</p>
+            <p className="small muted">Word, PowerPoint, PDF eller text. Google Docs: ladda ned som Word först.</p>
           </div>
 
           {sources.length > 0 && (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <ul className="files">
               {sources.map((s) => (
                 <li key={s.id} className="file">
                   <span className={`tag ${s.kind}`}>{s.kind === 'link' ? 'Länk' : s.kind}</span>
@@ -206,8 +197,10 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
             </ul>
           )}
 
+          <div className="or" aria-hidden="true">eller</div>
+
           <div className="field">
-            <label htmlFor="lank">Eller lägg till en webblänk</label>
+            <label htmlFor="lank">Webblänk</label>
             <div className="inline">
               <input
                 id="lank"
@@ -218,22 +211,22 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
                 onChange={(e) => setLink(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addLink()}
               />
-              <button className="btn secondary" onClick={addLink}>Lägg till</button>
+              <button className="btn secondary" onClick={addLink} disabled={!link.trim()}>Lägg till</button>
             </div>
-            <span className="small muted">{settings.mode === 'server' ? 'Fungerar med de flesta öppna webbsidor.' : 'Med egen nyckel fungerar länkar till Wikipedia.'}</span>
+            {settings.mode !== 'server' && <span className="small muted">Med egen nyckel fungerar länkar till Wikipedia.</span>}
           </div>
 
           {showPaste ? (
             <div className="field">
-              <label htmlFor="paste">Klistra in text</label>
-              <textarea id="paste" className="input" rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} />
+              <label htmlFor="paste">Text</label>
+              <textarea id="paste" className="input" rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} autoFocus />
               <div className="inline">
-                <button className="btn secondary" onClick={addPasted}>Lägg till texten</button>
-                <button className="btn secondary" onClick={() => setShowPaste(false)}>Avbryt</button>
+                <button className="btn secondary" onClick={addPasted} disabled={!pasted.trim()}>Lägg till texten</button>
+                <button className="btn ghost" onClick={() => setShowPaste(false)}>Avbryt</button>
               </div>
             </div>
           ) : (
-            <div><button className="btn secondary" onClick={() => setShowPaste(true)}>Klistra in text istället</button></div>
+            <button className="text-btn" onClick={() => setShowPaste(true)}>Klistra in text i stället</button>
           )}
           {lengthWarning && (
             <div className="note warn" role="status">
@@ -244,7 +237,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
         </section>
 
         <aside className="card side" aria-labelledby="settings-h">
-          <h2 id="settings-h">2. Inställningar för quizet</h2>
+          <h2 id="settings-h">2. Ditt quiz</h2>
           <div className="field">
             <label htmlFor="amne">Ämne</label>
             <select id="amne" className="input" value={subject} onChange={(e) => setSubject(e.target.value)}>
@@ -268,50 +261,25 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
           )}
           <div className="field">
             <span className="label" id="typ-h">Typ av frågor</span>
-            <div className="pills" role="group" aria-labelledby="typ-h">
+            <div className="seg" role="group" aria-labelledby="typ-h">
               {MIXES.map((m) => (
-                <button key={m.id} className="pill" aria-pressed={mix === m.id} onClick={() => setMix(m.id)}>{m.label}</button>
+                <button key={m.id} aria-pressed={mix === m.id} onClick={() => setMix(m.id)}>{m.label}</button>
               ))}
             </div>
           </div>
           <div className="field">
             <span className="label" id="lage-h">Läge</span>
-            <div className="pills" role="group" aria-labelledby="lage-h">
-              <button className="pill" aria-pressed={!practice} onClick={() => setPractice(false)}>Quiz med poäng</button>
-              <button className="pill" aria-pressed={practice} onClick={() => setPractice(true)}>Träna</button>
+            <div className="seg" role="group" aria-labelledby="lage-h">
+              <button aria-pressed={!practice} onClick={() => setPractice(false)}>Med poäng</button>
+              <button aria-pressed={practice} onClick={() => setPractice(true)}>Träna</button>
             </div>
-            {practice && <span className="small muted">Du ser direkt om du svarat rätt och kan försöka igen. Inga poäng räknas.</span>}
+            <span className="small muted">
+              {practice ? 'Se direkt om svaret är rätt och försök igen. Inga poäng räknas.' : 'Svara på alla frågor och få poäng i slutet.'}
+            </span>
           </div>
           <div className="field">
-            <label htmlFor="antal">Antal frågor: {count}</label>
+            <label htmlFor="antal" className="label-row"><span>Antal frågor</span><strong>{count}</strong></label>
             <input id="antal" type="range" min={5} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ accentColor: 'var(--accent)' }} />
-          </div>
-          <div className="note" style={{ flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-              <CurriculumIcon />
-              <span>
-                {stage
-                  ? school === 'GY'
-                    ? `Frågorna kopplas till centralt innehåll i Skolverkets ämnesplan för ${subject.toLowerCase()}, ${stage.years.toLowerCase()}.`
-                    : `Frågorna kopplas till centralt innehåll i Skolverkets kursplan för ${subject.toLowerCase()} åk ${stage.years.replace('-', '–')}.`
-                  : school === 'GY'
-                    ? subject
-                      ? `Frågorna kopplas till centralt innehåll i gymnasiets ämnesplan för ${subject.toLowerCase()}.`
-                      : 'Välj ämne för att koppla frågorna till gymnasiets ämnesplan.'
-                    : `Frågorna kopplas till centralt innehåll i Lgr22 för ${subject ? subject.toLowerCase() : 'ämnet'} ${stageFor(grade)}.`}
-              </span>
-            </div>
-            {stage && (
-              <>
-                <div style={{ paddingLeft: 30 }}>
-                  <span className="small">{stage.areas.map((a) => a.heading).join(' · ')}</span>
-                </div>
-                <div style={{ paddingLeft: 30 }}>
-                  <button className="link-btn" onClick={() => setShowCurriculum(true)}>Se centralt innehåll</button>
-                </div>
-                <CurriculumDialog subject={subject} stage={stage} gymnasium={school === 'GY'} open={showCurriculum} onClose={() => setShowCurriculum(false)} />
-              </>
-            )}
           </div>
           {error && <div className="error" role="alert">{error}</div>}
           <button className="btn big" disabled={sources.length === 0 || busy} onClick={create}>
@@ -322,7 +290,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
               Väntar på AI:n, högst {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')} kvar
             </span>
           )}
-          {sources.length === 0 && <span className="small muted" style={{ textAlign: 'center' }}>Lägg till material först.</span>}
+          {sources.length === 0 && !busy && <span className="small muted" style={{ textAlign: 'center' }}>Lägg till material först.</span>}
         </aside>
       </div>
     </main>
