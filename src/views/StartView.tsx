@@ -9,10 +9,11 @@ interface Props {
   settings: AiSettings;
   sources: Source[];
   setSources: (s: Source[]) => void;
-  onQuiz: (q: Quiz, practice: boolean) => void;
+  onQuiz: (q: Quiz, calm: boolean) => void;
   goSettings: () => void;
-  /** Lugnt läge: inga poäng och ingen nedräkning. */
-  calm?: boolean;
+  /** Valt läge: lugnt läge (inga poäng, ingen nedräkning) eller med poäng. */
+  calm: boolean;
+  onCalm: (calm: boolean) => void;
 }
 
 const MIXES: { id: QuestionMix; label: string }[] = [
@@ -21,7 +22,7 @@ const MIXES: { id: QuestionMix; label: string }[] = [
   { id: 'mixed', label: 'Blandat' },
 ];
 
-export default function StartView({ settings, sources, setSources, onQuiz, goSettings, calm = false }: Props) {
+export default function StartView({ settings, sources, setSources, onQuiz, goSettings, calm, onCalm }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [loadingFiles, setLoadingFiles] = useState(false);
@@ -66,7 +67,6 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
   }, [subject, school, level]);
   const [mix, setMix] = useState<QuestionMix>('mixed');
   const [count, setCount] = useState(10);
-  const [practice, setPractice] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [deadline, setDeadline] = useState(0);
@@ -128,7 +128,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
     setDeadline(0);
     const stop = onAiCall((d) => { setDeadline(d); setNow(Date.now()); });
     try {
-      onQuiz(await generateQuiz(settings, sources, { subject, grade, level: school === 'GY' ? level : undefined, mix, count }), practice);
+      onQuiz(await generateQuiz(settings, sources, { subject, grade, level: school === 'GY' ? level : undefined, mix, count }), calm);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -269,20 +269,18 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
               ))}
             </div>
           </div>
-          {calm ? (
-            <span className="small muted">Lugnt läge är på: inga poäng, och du får ledtrådar tills du hittar svaret.</span>
-          ) : (
-            <div className="field">
-              <span className="label" id="lage-h">Läge</span>
-              <div className="seg" role="group" aria-labelledby="lage-h">
-                <button aria-pressed={!practice} onClick={() => setPractice(false)}>Med poäng</button>
-                <button aria-pressed={practice} onClick={() => setPractice(true)}>Träna</button>
-              </div>
-              <span className="small muted">
-                {practice ? 'Se direkt om svaret är rätt och försök igen. Inga poäng räknas.' : 'Svara på alla frågor och få poäng i slutet.'}
-              </span>
+          <div className="field">
+            <span className="label" id="lage-h">Läge</span>
+            <div className="seg" role="group" aria-labelledby="lage-h">
+              <button aria-pressed={!calm} onClick={() => onCalm(false)}>Med poäng</button>
+              <button aria-pressed={calm} onClick={() => onCalm(true)}>Lugnt läge</button>
             </div>
-          )}
+            <span className="small muted">
+              {calm
+                ? 'Inga poäng. Svarar du något annat får du en ledtråd och kan pröva igen. Större text, uppläsning och paus.'
+                : 'Svara på alla frågor och få poäng i slutet.'}
+            </span>
+          </div>
           <div className="field">
             <label htmlFor="antal" className="label-row"><span>Antal frågor</span><strong>{count}</strong></label>
             <input id="antal" type="range" min={5} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ accentColor: 'var(--accent)' }} />

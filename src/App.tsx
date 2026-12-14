@@ -3,7 +3,7 @@ import type { AiSettings } from './lib/ai';
 import type { Source } from './lib/extract';
 import type { Quiz } from './lib/quiz';
 import type { QuizReward } from './lib/rewards';
-import { loadPrefs, loadSettings, savePrefs, saveResult, saveSettings, type Prefs, type QuizResult } from './lib/storage';
+import { loadPrefs, loadSettings, savePrefs, saveResult, saveSettings, type QuizResult } from './lib/storage';
 import { BookIcon } from './icons';
 import StartView from './views/StartView';
 import QuizView from './views/QuizView';
@@ -13,7 +13,7 @@ import SettingsView from './views/SettingsView';
 
 type View =
   | { name: 'start' }
-  | { name: 'quiz'; quiz: Quiz; sources: Source[]; practice: boolean; run: number }
+  | { name: 'quiz'; quiz: Quiz; sources: Source[]; calm: boolean; run: number }
   | { name: 'result'; result: QuizResult; sources?: Source[]; reward?: QuizReward }
   | { name: 'history' }
   | { name: 'settings' };
@@ -22,18 +22,18 @@ export default function App() {
   const [view, setView] = useState<View>({ name: 'start' });
   const [settings, setSettings] = useState<AiSettings>(loadSettings);
   const [sources, setSources] = useState<Source[]>([]);
-  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
-  const calm = prefs.calm;
+  // Senast valda läge på startsidan, så att den som brukar köra lugnt läge slipper välja om.
+  const [calmDefault, setCalmDefault] = useState(() => loadPrefs().calm);
+  const chooseCalm = (calm: boolean) => {
+    setCalmDefault(calm);
+    savePrefs({ calm });
+  };
+  const calm = view.name === 'quiz' && view.calm;
 
-  // Lugnt läge: större text och inga animationer i hela appen (se html.calm i styles.css).
+  // Lugnt läge: större text och inga animationer under quizet (se html.calm i styles.css).
   useEffect(() => {
     document.documentElement.classList.toggle('calm', calm);
   }, [calm]);
-
-  const updatePrefs = (p: Prefs) => {
-    setPrefs(p);
-    savePrefs(p);
-  };
 
   const updateSettings = (s: AiSettings) => {
     setSettings(s);
@@ -45,12 +45,11 @@ export default function App() {
       <QuizView
         key={view.run}
         quiz={view.quiz}
-        practice={view.practice || calm}
-        calm={calm}
+        calm={view.calm}
         sources={view.sources}
         settings={settings}
         onExit={() => setView({ name: 'start' })}
-        onRestart={(practice) => setView({ ...view, practice, run: view.run + 1 })}
+        onRestart={(c) => setView({ ...view, calm: c, run: view.run + 1 })}
         onDone={(result) => {
           const reward = saveResult(result);
           setView({ name: 'result', result, sources: view.sources, reward });
@@ -83,8 +82,9 @@ export default function App() {
           settings={settings}
           sources={sources}
           setSources={setSources}
-          calm={calm}
-          onQuiz={(quiz, practice) => setView({ name: 'quiz', quiz, sources, practice, run: Date.now() })}
+          calm={calmDefault}
+          onCalm={chooseCalm}
+          onQuiz={(quiz, c) => setView({ name: 'quiz', quiz, sources, calm: c, run: Date.now() })}
           goSettings={() => setView({ name: 'settings' })}
         />
       )}
@@ -93,13 +93,12 @@ export default function App() {
           result={view.result}
           settings={settings}
           reward={view.reward}
-          calm={calm}
-          onRetry={(quiz, practice) => setView({ name: 'quiz', quiz, sources: view.sources ?? [], practice, run: Date.now() })}
+          onRetry={(quiz, c) => setView({ name: 'quiz', quiz, sources: view.sources ?? [], calm: c, run: Date.now() })}
           onNew={() => setView({ name: 'start' })}
         />
       )}
       {view.name === 'history' && <HistoryView onOpen={(result) => setView({ name: 'result', result })} />}
-      {view.name === 'settings' && <SettingsView settings={settings} onChange={updateSettings} prefs={prefs} onPrefs={updatePrefs} />}
+      {view.name === 'settings' && <SettingsView settings={settings} onChange={updateSettings} />}
     </>
   );
 }

@@ -14,15 +14,14 @@ interface Props {
   settings: AiSettings;
   /** Finns bara direkt efter ett quiz, inte när ett gammalt resultat öppnas. */
   reward?: QuizReward;
-  /** Lugnt läge: ingen konfetti och ingen knapp för att köra med poäng. */
-  calm?: boolean;
-  onRetry: (q: Quiz, practice: boolean) => void;
+  /** Kör frågorna igen, i lugnt läge eller med poäng. */
+  onRetry: (q: Quiz, calm: boolean) => void;
   onNew: () => void;
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
 
-export default function ResultView({ result, settings, reward, calm = false, onRetry, onNew }: Props) {
+export default function ResultView({ result, settings, reward, onRetry, onNew }: Props) {
   const { quiz, answers } = result;
   const [criteria, setCriteria] = useState<Lgr22Criteria[]>([]);
   useEffect(() => {
@@ -53,7 +52,7 @@ export default function ResultView({ result, settings, reward, calm = false, onR
 
   return (
     <main className="main">
-      {reward && !calm && (pct >= 0.8 || reward.newBadges.length > 0) && <Confetti />}
+      {reward && (pct >= 0.8 || reward.newBadges.length > 0) && <Confetti />}
       <section className="card" aria-labelledby="known-h">
         <h2 id="known-h">Det här kan du</h2>
         {known.length > 0 ? (
@@ -130,8 +129,8 @@ export default function ResultView({ result, settings, reward, calm = false, onR
         <div className="inline" style={{ marginTop: 6 }}>
           {weak.length > 0 && (
             <>
-              <button className="btn big" onClick={() => onRetry(hardQuiz(), true)}>Träna på de här frågorna</button>
-              {!calm && <button className="btn secondary" onClick={() => onRetry(hardQuiz(), false)}>Kör dem med poäng</button>}
+              <button className="btn big" onClick={() => onRetry(hardQuiz(), true)}>Träna på dem i lugnt läge</button>
+              <button className="btn secondary" onClick={() => onRetry(hardQuiz(), false)}>Kör dem med poäng</button>
             </>
           )}
           <button className="btn secondary" onClick={onNew}>Nytt quiz</button>
