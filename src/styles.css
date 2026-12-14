@@ -228,3 +228,11 @@ textarea.input { border-width: 2px; border-radius: 16px; padding: 16px; font-siz
 .readmore a { color: var(--accent); font-weight: 600; }
 .readmore .explain { background: var(--note); color: var(--note-ink); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .readmore .explain p { margin: 0; line-height: 1.55; }
+
+/* Träningsläge: mjuk markering i stället för rött och kryss */
+.option.tried { border-style: dashed; opacity: 0.6; }
+.option.tried .mark { color: var(--muted); font-weight: 500; }
+.feedback.gentle { background: var(--accent-tint); border-color: var(--accent-dash); }
+.feedback .title.try { color: var(--accent-ink); }
+.badge.try { background: var(--accent-soft); color: var(--accent-ink); }
+.dot { display: inline-block; width: 10px; height: 10px; margin: 0 5px; border-radius: 50%; border: 2px solid currentColor; }

@@ -19,6 +19,9 @@ interface Props {
 
 const LETTERS = 'ABCDEFGH';
 
+/** Träningsläge: uppmuntran efter ett försök som inte stämde. Inga ord som "fel". */
+const ENCOURAGE = ['Nästan! Prova ett annat svar.', 'Bra försök! Testa ett till.', 'Du är på väg. Ett försök till!'];
+
 export default function QuizView({ quiz, sources, settings, practice = false, onExit, onDone, onRestart }: Props) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<(AnswerRecord | undefined)[]>([]);
@@ -30,6 +33,8 @@ export default function QuizView({ quiz, sources, settings, practice = false, on
   // Träningsläge, flerval: felaktiga alternativ som eleven redan prövat.
   const [tries, setTries] = useState<number[][]>([]);
   const [finished, setFinished] = useState(false);
+  // Träningsläge, flerval: frågor där eleven bett att få se svaret.
+  const [revealed, setRevealed] = useState<number[]>([]);
 
   const q = quiz.questions[index];
   const answer = answers[index];
@@ -139,7 +144,9 @@ export default function QuizView({ quiz, sources, settings, practice = false, on
               {q.options.map((opt, i) => {
                 const chosen = answer?.given === i;
                 const triedWrong = wrongTries.includes(i);
-                const state = answer ? (i === q.correct ? 'correct' : chosen ? 'wrong' : triedWrong ? 'wrong' : '') : triedWrong ? 'wrong' : '';
+                // I träningsläget markeras felgissningar mjukt, utan rött och kryss.
+                const missed = practice ? 'tried' : 'wrong';
+                const state = answer ? (i === q.correct ? 'correct' : chosen ? 'wrong' : triedWrong ? missed : '') : triedWrong ? missed : '';
                 return (
                   <button
                     key={i}
@@ -150,20 +157,27 @@ export default function QuizView({ quiz, sources, settings, practice = false, on
                     <span className="letter">{LETTERS[i]}</span>
                     <span className="label-text">{opt}</span>
                     {state === 'correct' && <span className="mark"><CheckIcon /> Rätt</span>}
-                    {state === 'wrong' && <span className="mark"><CrossIcon /> {chosen ? 'Ditt svar' : 'Fel'}</span>}
+                    {state === 'wrong' && <span className="mark"><CrossIcon /> Ditt svar</span>}
+                    {state === 'tried' && <span className="mark">Prövat</span>}
                   </button>
                 );
               })}
             </div>
             {practice && !answer && wrongTries.length > 0 && (
-              <div className="feedback" role="status">
-                <span className="title bad">Inte riktigt, försök igen!</span>
+              <div className="feedback gentle" role="status">
+                <span className="title try">{ENCOURAGE[(wrongTries.length - 1) % ENCOURAGE.length]}</span>
+                {q.source && <p><strong style={{ fontWeight: 600 }}>Ledtråd:</strong> titta i ditt material, {q.source}</p>}
+                <div><button className="btn secondary small" onClick={() => { setRevealed((r) => [...r, index]); record({ given: q.correct, score: 0 }); }}>Visa svaret</button></div>
               </div>
             )}
             {answer && (
               <div className="feedback" role="status">
-                <span className={`title ${answer.given === q.correct ? 'ok' : 'bad'}`}>
-                  {answer.given !== q.correct ? 'Inte riktigt.' : practice && wrongTries.length ? 'Rätt, där satt den!' : 'Bra jobbat!'}
+                <span className={`title ${answer.given === q.correct ? (revealed.includes(index) ? 'try' : 'ok') : 'bad'}`}>
+                  {answer.given !== q.correct
+                    ? 'Inte riktigt.'
+                    : revealed.includes(index)
+                      ? 'Här är svaret. Nu vet du till nästa gång!'
+                      : practice && wrongTries.length ? 'Rätt, där satt den! Bra kämpat.' : 'Bra jobbat!'}
                 </span>
                 {q.explanation && <p>{q.explanation}</p>}
                 {q.source && <p className="small muted">Från ditt material: {q.source}</p>}
@@ -184,7 +198,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, on
               />
             </div>
             {error && <div className="error" role="alert">{error}</div>}
-            {grade && <FreeFeedback q={q} grade={grade} />}
+            {grade && <FreeFeedback q={q} grade={grade} practice={practice} />}
           </>
         )}
 
@@ -203,7 +217,7 @@ export default function QuizView({ quiz, sources, settings, practice = false, on
             )}
             {q.type === 'free' && grade && (
               <>
-                <button className="btn secondary" onClick={() => setGrade(null)}>Försök igen</button>
+                <button className="btn secondary" onClick={() => setGrade(null)}>{practice ? 'Skriv om svaret' : 'Försök igen'}</button>
                 <button className="btn big" onClick={next}>{nextLabel}</button>
               </>
             )}
@@ -216,25 +230,28 @@ export default function QuizView({ quiz, sources, settings, practice = false, on
   );
 }
 
-function FreeFeedback({ q, grade }: { q: FreeQuestion; grade: Grade }) {
+function FreeFeedback({ q, grade, practice }: { q: FreeQuestion; grade: Grade; practice: boolean }) {
   const met = grade.pointsMet.filter(Boolean).length;
-  const title = grade.verdict === 'correct' ? 'Riktigt bra!' : grade.verdict === 'partial' ? 'Nästan där!' : 'Inte riktigt än.';
-  const tone = grade.verdict === 'correct' ? 'ok' : grade.verdict === 'partial' ? 'warn' : 'bad';
+  const title = practice
+    ? grade.verdict === 'correct' ? 'Riktigt bra!' : grade.verdict === 'partial' ? 'Bra tänkt, du är på väg!' : 'Bra försök! Vi tar det en gång till.'
+    : grade.verdict === 'correct' ? 'Riktigt bra!' : grade.verdict === 'partial' ? 'Nästan där!' : 'Inte riktigt än.';
+  // Träningsläget använder inga varnings- eller felfärger.
+  const tone = grade.verdict === 'correct' ? 'ok' : practice ? 'try' : grade.verdict === 'partial' ? 'warn' : 'bad';
   return (
-    <div className="feedback" role="status">
+    <div className={`feedback ${practice && grade.verdict !== 'correct' ? 'gentle' : ''}`} role="status">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <span className={`title ${tone}`}>{title}</span>
-        {q.points.length > 0 && <span className={`badge ${tone}`}>{met} av {q.points.length} delar med</span>}
+        {q.points.length > 0 && (!practice || met > 0) && <span className={`badge ${tone}`}>{met} av {q.points.length} delar med</span>}
       </div>
       {grade.feedback && <p>{grade.feedback}</p>}
       {q.points.length > 0 && (
         <ul className="checks">
           {q.points.map((p, i) => (
             <li key={i}>
-              <span style={{ color: grade.pointsMet[i] ? 'var(--ok)' : 'var(--warn)' }}>
-                {grade.pointsMet[i] ? <CheckIcon /> : <AlertIcon />}
+              <span style={{ color: grade.pointsMet[i] ? 'var(--ok)' : practice ? 'var(--accent)' : 'var(--warn)' }}>
+                {grade.pointsMet[i] ? <CheckIcon /> : practice ? <span className="dot" aria-hidden="true" /> : <AlertIcon />}
               </span>
-              <span>{grade.pointsMet[i] ? p : `Saknas: ${p}`}</span>
+              <span>{grade.pointsMet[i] ? p : practice ? `Tänk också på: ${p}` : `Saknas: ${p}`}</span>
             </li>
           ))}
         </ul>
