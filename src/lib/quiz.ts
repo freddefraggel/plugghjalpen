@@ -198,9 +198,19 @@ Regler:
 - "source" anger var i materialet svaret finns, t.ex. "Fotosyntesen.pptx, bild 5".
 - "hint" är en kort ledtråd (en mening) som hjälper eleven att komma på svaret utan att säga det, t.ex. vad eleven kan tänka på eller var i materialet det står.
 - "topic" är ett kort uppslagsord (1–3 ord) som frågan handlar om, så som det skulle heta som rubrik i ett uppslagsverk, t.ex. "Fotosyntes" eller "Gustav Vasa".
+- Kontrollera varje fråga innan du svarar: att "correct" pekar på det alternativ som verkligen är rätt, att förklaringen stämmer och att frågan är skriven på korrekt svenska (t.ex. "Vilket genus" och inte "Vilken genus"). Är du osäker på facit, hoppa över frågan och gör en annan.
 Svara ENDAST med JSON.`;
 
-export async function generateQuiz(settings: AiSettings, sources: Source[], opts: QuizOptions): Promise<Quiz> {
+/** Steg medan quizet skapas, så att startsidan kan visa vad som händer. */
+export type QuizStage = 'generate' | 'verify';
+
+export async function generateQuiz(
+  settings: AiSettings,
+  sources: Source[],
+  opts: QuizOptions,
+  onStage?: (stage: QuizStage) => void,
+): Promise<Quiz> {
+  onStage?.('generate');
   const nMc = opts.mix === 'mc' ? opts.count : opts.mix === 'free' ? 0 : Math.ceil(opts.count * 0.6);
   const nFree = opts.count - nMc;
   const subjectLine = opts.subject
@@ -253,9 +263,13 @@ Elevens material:
     }
   }
   const parsed = parseQuizResponse(raw);
-  const questions = (parsed.questions ?? [])
+  const drafted = (parsed.questions ?? [])
     .map(normalizeQuestion)
-    .filter((q): q is Question => q !== null)
+    .filter((q): q is Question => q !== null);
+  if (drafted.length === 0) throw new AiError('AI:n kunde inte göra några frågor av materialet. Prova med mer text.');
+  onStage?.('verify');
+  const verified = await verifyQuestions(settings, drafted, opts.grade, opts.level);
+  const questions = (verified.length ? verified : drafted)
     .map((q) => ({ ...q, area: matchHeading(q.area, cur.headings) }))
     // AI-modeller lägger ofta rätt svar först, så blanda alternativen här i stället för att lita på prompten.
     .map((q) => (q.type === 'mc' ? shuffleOptions(q) : q));
@@ -270,6 +284,95 @@ Elevens material:
     questions,
     curriculumLabel: cur.label ?? undefined,
   };
+}
+
+const SYSTEM_VERIFY = `Du är en noggrann svensk lärare som granskar ett quiz som en kollega har gjort, innan elever får se det.
+För varje fråga, kontrollera:
+- Flerval: att "correct" (index från 0) pekar på det alternativ som verkligen är rätt, att exakt ett alternativ är rätt och att förklaringen stämmer.
+- Fritext: att exempelsvaret är rätt.
+- Att frågan är skriven på korrekt svenska (böjning, genus, stavning).
+Ändra bara det som är tydligt fel. Om frågan är rätt, svara "ok". Om du är osäker, svara "ok".
+Svara ENDAST med JSON.`;
+
+interface VerifyItem {
+  i?: unknown;
+  status?: unknown;
+  question?: unknown;
+  correct?: unknown;
+  explanation?: unknown;
+  modelAnswer?: unknown;
+}
+
+/** Kort beskrivning av en fråga till granskningen, utan materialet, så att anropet blir litet. */
+function describeForCheck(q: Question, i: number) {
+  if (q.type === 'mc') {
+    return `${i}. [flerval] ${q.question}\n${q.options.map((o, j) => `   ${j}: ${o}`).join('\n')}\n   facit: ${q.correct}\n   förklaring: ${q.explanation}`;
+  }
+  return `${i}. [fritext] ${q.question}\n   exempelsvar: ${q.modelAnswer}`;
+}
+
+/**
+ * Tillämpar granskningens svar: "fix" rättar facit, förklaring eller frågetext, "drop" tar bort frågan.
+ * Svar som inte går att använda ignoreras, så att frågan behålls som den var.
+ */
+export function applyVerification(questions: Question[], items: VerifyItem[]): Question[] {
+  const byIndex = new Map<number, VerifyItem>();
+  for (const it of items) {
+    const i = Number(it?.i);
+    if (Number.isInteger(i)) byIndex.set(i, it);
+  }
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const out: Question[] = [];
+  questions.forEach((q, i) => {
+    const it = byIndex.get(i);
+    const status = str(it?.status);
+    if (!it || status !== 'fix') {
+      if (status !== 'drop') out.push(q);
+      return;
+    }
+    const question = str(it.question) || q.question;
+    if (q.type === 'mc') {
+      const c = Number(it.correct);
+      const correct = Number.isInteger(c) && c >= 0 && c < q.options.length ? c : q.correct;
+      // Nytt facit utan ny förklaring: den gamla förklaringen beskrev fel svar, så den får inte stå kvar.
+      const explanation = str(it.explanation) || (correct === q.correct ? q.explanation : '');
+      out.push({ ...q, question, correct, explanation });
+    } else {
+      out.push({ ...q, question, modelAnswer: str(it.modelAnswer) || q.modelAnswer });
+    }
+  });
+  return out;
+}
+
+/**
+ * Låter AI:n dubbelkolla facit och språk innan eleven ser quizet. Bara frågorna skickas, inte materialet,
+ * så att anropet håller sig inom gratisnivåernas gränser. Går granskningen inte att göra visas quizet som det var.
+ */
+export async function verifyQuestions(settings: AiSettings, questions: Question[], grade: number, level?: string): Promise<Question[]> {
+  const user = `${levelLine(grade, level)}
+Granska de här quizfrågorna:
+
+${questions.map(describeForCheck).join('\n\n')}
+
+Svara med JSON, ett objekt per fråga:
+{"checks":[{"i":0,"status":"ok"},{"i":1,"status":"fix","question":"rättad fråga om språket var fel","correct":2,"explanation":"rättad förklaring"},{"i":2,"status":"drop"}]}
+"status" är "ok" (rätt), "fix" (du rättar med fälten ovan; för fritext "modelAnswer" i stället för "correct") eller "drop" (frågan går inte att rädda, t.ex. flera rätta svar eller inget rätt).`;
+  const maxTokens = Math.min(budgetFor(settings.provider).outputTokens, 500 + questions.length * 120);
+  try {
+    let raw: string;
+    try {
+      raw = await complete(settings, SYSTEM_VERIFY, user, maxTokens);
+    } catch (e) {
+      // Gratisnivåns minutgräns är ofta nådd direkt efter att quizet skapats. Vänta en stund om det räcker, annars hoppar vi över granskningen.
+      if (!(e instanceof AiError && e.code === 'rate' && (e.info.retryAfter ?? 99) <= 40)) throw e;
+      await sleep(((e.info.retryAfter ?? 0) + 1) * 1000);
+      raw = await complete(settings, SYSTEM_VERIFY, user, maxTokens);
+    }
+    const parsed = parseJsonLoose<{ checks?: VerifyItem[] }>(raw);
+    return applyVerification(questions, Array.isArray(parsed.checks) ? parsed.checks : []);
+  } catch {
+    return questions;
+  }
 }
 
 function tooLargeError() {
@@ -400,6 +503,16 @@ Svara med JSON:
   const pointsMet = q.points.map((_, i) => Boolean(g.pointsMet?.[i]));
   const verdict = lenientVerdict(aiVerdict, pointsMet, grade);
   return { verdict, pointsMet, feedback: String(g.feedback ?? ''), tip: String(g.tip ?? '') };
+}
+
+/** Quizet utan de frågor eleven rapporterat som felaktiga, så att de inte räknas i poängen eller kommer tillbaka nästa gång. */
+export function withoutReported<A>(quiz: Quiz, answers: A[], reported: number[]): { quiz: Quiz; answers: A[]; removed: string[] } {
+  const keep = (_: unknown, i: number) => !reported.includes(i);
+  return {
+    quiz: { ...quiz, questions: quiz.questions.filter(keep) },
+    answers: answers.filter(keep),
+    removed: quiz.questions.filter((_, i) => reported.includes(i)).map((q) => q.question),
+  };
 }
 
 /** Poäng för en fråga: flerval 0/1, fritext 1 / 0,5 / 0. */

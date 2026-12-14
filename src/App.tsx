@@ -49,7 +49,7 @@ export default function App() {
         sources={view.sources}
         settings={settings}
         onExit={() => setView({ name: 'start' })}
-        onRestart={(c) => setView({ ...view, calm: c, run: view.run + 1 })}
+        onRestart={(c, q) => setView({ ...view, quiz: q, calm: c, run: view.run + 1 })}
         onDone={(result) => {
           const reward = saveResult(result);
           setView({ name: 'result', result, sources: view.sources, reward });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAiCall, type AiSettings } from '../lib/ai';
 import { extractFile, extractLink, textSource, type Source } from '../lib/extract';
-import { generateQuiz, GRADES, SUBJECTS, materialWarning, type Quiz, type QuestionMix } from '../lib/quiz';
+import { generateQuiz, GRADES, SUBJECTS, materialWarning, type Quiz, type QuestionMix, type QuizStage } from '../lib/quiz';
 import { AlertIcon, CloseIcon, CurriculumIcon, UploadIcon } from '../icons';
 import { GY_GRADE, loadIndex, loadSubject, schoolOf } from '../lib/curriculum';
 
@@ -69,6 +69,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
   const [count, setCount] = useState(10);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<QuizStage>('generate');
   const [deadline, setDeadline] = useState(0);
   const [now, setNow] = useState(Date.now());
 
@@ -128,7 +129,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
     setDeadline(0);
     const stop = onAiCall((d) => { setDeadline(d); setNow(Date.now()); });
     try {
-      onQuiz(await generateQuiz(settings, sources, { subject, grade, level: school === 'GY' ? level : undefined, mix, count }), calm);
+      onQuiz(await generateQuiz(settings, sources, { subject, grade, level: school === 'GY' ? level : undefined, mix, count }, setStage), calm);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -282,7 +283,7 @@ export default function StartView({ settings, sources, setSources, onQuiz, goSet
           </div>
           {error && <div className="error" role="alert">{error}</div>}
           <button className="btn big" disabled={sources.length === 0 || busy} onClick={create}>
-            {busy ? <><span className="spinner" /> Skapar quiz…</> : 'Skapa quiz'}
+            {busy ? <><span className="spinner" /> {stage === 'verify' ? 'Dubbelkollar facit…' : 'Skapar quiz…'}</> : 'Skapa quiz'}
           </button>
           {busy && deadline > 0 && !calm && (
             <span className="small muted" style={{ textAlign: 'center' }} role="timer" aria-live="off">
